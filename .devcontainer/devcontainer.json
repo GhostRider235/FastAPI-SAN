@@ -1,0 +1,14 @@
+{
+  "name": "api-san",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "cd api-san && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && curl -fsSL https://claude.ai/install.sh | bash",
+  "forwardPorts": [8000],
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "charliermarsh.ruff", "anthropic.claude-code"],
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/api-san/.venv/bin/python"
+      }
+    }
+  }
+}
