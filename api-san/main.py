@@ -1,3 +1,23 @@
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from pymongo.errors import ConnectionFailure
 
-app = FastAPI()
+from app.routes.admin_routes import router as admin_router
+from app.routes.fundacion_routes import router as fundacion_router
+from app.routes.voluntario_routes import router as voluntario_router
+
+app = FastAPI(title="API SAN - Social Action Network")
+
+app.include_router(admin_router)
+app.include_router(fundacion_router)
+app.include_router(voluntario_router)
+
+
+@app.exception_handler(ConnectionFailure)
+def error_base_de_datos(request, exc):
+    return JSONResponse(status_code=503, content={"detail": "No se pudo conectar a la base de datos"})
+
+
+@app.get("/", tags=["Estado"])
+def estado():
+    return {"api": "SAN", "docs": "/docs"}
