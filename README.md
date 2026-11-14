@@ -1,69 +1,554 @@
-# Proyecto de aula: FastAPI
+# API SAN — Social Action Network
 
-API desarrollada con Python y FastAPI como parte de un proyecto de aula.
+API en **FastAPI** + **MongoDB** que entrega a la app móvil los datos de tres dashboards (general, fundación y voluntario), predice si un proyecto será exitoso con un árbol de decisión **J48**, y protege todo con **JWT** (registro, login y roles).
 
-## Requisitos
+Proyecto de aula — Ingeniería de Sistemas, semestre 8.
 
-- Python 3.10 o superior
-- pip
+## Índice
 
-## Configuración
+1. [Qué hace la API](#1-qué-hace-la-api)
+2. [Puesta en marcha](#2-puesta-en-marcha)
+3. [Estructura del proyecto](#3-estructura-del-proyecto)
+4. [Cómo se desarrolló, paso a paso](#4-cómo-se-desarrolló-paso-a-paso)
+5. [Arquitectura y cómo viaja una petición](#5-arquitectura-y-cómo-viaja-una-petición)
+6. [Endpoints y cálculos de los dashboards](#6-endpoints-y-cálculos-de-los-dashboards)
+7. [Modelo de predicción J48](#7-modelo-de-predicción-j48)
+8. [Seguridad: JWT, roles, registro y login](#8-seguridad-jwt-roles-registro-y-login)
+9. [Pruebas](#9-pruebas)
+10. [Cómo agregar un endpoint nuevo](#10-cómo-agregar-un-endpoint-nuevo)
+11. [Solución de problemas](#11-solución-de-problemas)
+12. [Pendientes y limitaciones](#12-pendientes-y-limitaciones)
 
-Abre una terminal en la carpeta del proyecto y crea un entorno virtual:
+---
 
-```bash
-python -m venv .venv
-```
+## 1. Qué hace la API
 
-Actívalo según tu sistema operativo:
+| Función | Detalle |
+|---|---|
+| **Dashboards** | 11 endpoints `GET` que devuelven datos **ya calculados** para 3 pantallas de la app móvil. Solo leen de MongoDB: no crean ni modifican nada |
+| **Predicción** | `POST /api/prediccion/exito-proyecto`: dice si un proyecto será exitoso (`SI`/`NO`), con probabilidad y la regla del árbol que se aplicó |
+| **Autenticación** | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`. Emiten y validan JWT |
+| **Autorización** | Cada endpoint exige un rol: el admin ve todo, una fundación solo la suya, un voluntario solo lo suyo |
 
-**Windows (PowerShell):**
+Los datos viven en MongoDB (la base la llena el backend de Spring Boot del proyecto). La API Python es una capa de lectura y cálculo encima de esa base.
+
+## 2. Puesta en marcha
+
+Requisitos: Python 3.10 o superior (el devcontainer usa 3.12) y una base MongoDB (local o Atlas).
 
 ```powershell
-.venv\Scripts\Activate.ps1
-```
-
-**Linux o macOS:**
-
-```bash
-source .venv/bin/activate
-```
-
-Instala las dependencias del proyecto, si existe `requirements.txt`:
-
-```bash
-pip install -r requirements.txt
-```
-
-Si no existe, instala FastAPI y Uvicorn:
-
-```bash
-pip install fastapi uvicorn
-```
-
-## Ejecución
-
-Inicia el servidor de desarrollo desde la carpeta del proyecto:
-
-```bash
+cd api-san
+python -m venv .venv                      # solo la primera vez
+.venv\Scripts\Activate.ps1                # Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt       # ojo: es "-r" y se escribe requirements (con i)
+copy .env.example .env                    # Linux/macOS: cp .env.example .env
 uvicorn main:app --reload
 ```
 
-El comando supone que la aplicación está en `main.py` y que la instancia de FastAPI se llama `app`. Cambia `main:app` si la estructura del proyecto es diferente. Por defecto, la API estará en <http://127.0.0.1:8000>.
+Documentación interactiva: <http://127.0.0.1:8000/docs> (Swagger) y <http://127.0.0.1:8000/redoc>.
 
-## Documentación de la API
+### Variables de entorno (`api-san/.env`)
 
-FastAPI genera documentación interactiva automáticamente:
+El `.env` está en `.gitignore`: las credenciales no se suben al repositorio. Después de editarlo, reinicia `uvicorn`.
 
-- Swagger UI: <http://127.0.0.1:8000/docs>
-- ReDoc: <http://127.0.0.1:8000/redoc>
+| Variable | Defecto | Para qué |
+|---|---|---|
+| `MONGO_URI` | `mongodb://localhost:27017` | Cadena de conexión. Con Atlas: `mongodb+srv://USUARIO:PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority` (si la contraseña tiene `@ : / #`, codifícalos: `@` → `%40`) |
+| `DB_NAME` | `social_action_network` | Nombre exacto de la base |
+| `JWT_SECRET` | *(vacío)* | **Obligatorio.** Secreto con el que se firman y validan los tokens. Sin él la API responde `503`. Genera uno con `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `JWT_ALGORITHM` | `HS256` | Algoritmo de firma |
+| `JWT_ISSUER` | *(vacío)* | Si lo defines, el token debe traer ese emisor (`iss`) |
+| `JWT_EXPIRA_MINUTOS` | `60` | Vigencia de los tokens que emite el login |
+| `JWT_CLAIM_ROL` / `JWT_CLAIM_FUNDACION` | `rol` / `fundacionId` | Nombres de los claims del token |
+| `LOGIN_MAX_INTENTOS` / `LOGIN_VENTANA_SEGUNDOS` | `5` / `900` | Bloqueo de login por intentos fallidos |
 
-## Entorno virtual y dependencias
+### Primer uso con seguridad
 
-Activa el entorno virtual antes de trabajar en el proyecto. Para guardar las dependencias instaladas en `requirements.txt`, ejecuta:
-
-```bash
-pip freeze > requirements.txt
+```powershell
+# 1. Crear un administrador (pide la contraseña por consola)
+python -m scripts.crear_usuario --email admin@san.com --nombre Admin --rol ADMIN
+# 2. Iniciar sesión y copiar el access_token
+curl -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"admin@san.com\",\"password\":\"TU_CLAVE\"}"
+# 3. Usarlo
+curl -H "Authorization: Bearer TOKEN" http://127.0.0.1:8000/api/dashboard/admin/resumen
 ```
 
-No subas la carpeta `.venv/` al repositorio; es un entorno local.
+En Swagger (`/docs`) usa el botón **Authorize**: pega el token (sin la palabra `Bearer`).
+
+Para desarrollo también puedes generar un token sin pasar por el login: `python -m scripts.generar_token --rol ADMIN`.
+
+### Codespaces / devcontainer
+
+`.devcontainer/devcontainer.json` usa Python 3.12, crea `api-san/.venv`, instala `requirements-dev.txt` y reenvía el puerto **8000**. En Linux el venv usa `.venv/bin/`, en Windows `.venv\Scripts\`.
+
+| Puerto | Para qué |
+|---|---|
+| `8000` | La API (`uvicorn`) |
+| `27017` | MongoDB local (con Atlas no se usa) |
+
+## 3. Estructura del proyecto
+
+```
+FastAPI/
+├─ README.md                      ← este documento
+├─ GUIA_MODELO_J48.md             guía sin tecnicismos del modelo
+├─ .devcontainer/devcontainer.json
+└─ api-san/
+   ├─ main.py                     crea la app, registra los routers y el manejo de error 503
+   ├─ requirements.txt / requirements-dev.txt
+   ├─ .env / .env.example
+   ├─ app/
+   │  ├─ config/
+   │  │  ├─ database.py           conexión a Mongo y una variable por colección
+   │  │  └─ seguridad.py          configuración JWT leída del entorno
+   │  ├─ security.py              crear/validar tokens y dependencias de rol
+   │  ├─ passwords.py             hash de contraseñas (scrypt)
+   │  ├─ routes/                  admin, fundacion, voluntario, prediccion, auth
+   │  ├─ controllers/             lógica y cálculos
+   │  ├─ models/                  consultas a Mongo (una por colección) + comun.py
+   │  └─ views/                   forma final del JSON
+   ├─ modelo_j48/                 árbol J48 en Python puro (algoritmo, datos, artefactos)
+   ├─ scripts/                    generar_token.py, crear_usuario.py
+   └─ tests/                      pytest + mongomock
+```
+
+## 4. Cómo se desarrolló, paso a paso
+
+Este es el recorrido completo, en el orden en que se construyó el proyecto.
+
+### Paso 1 — Punto de partida y organización (8–13 nov)
+
+Se subió el proyecto base de FastAPI, se corrigió el `.gitignore` para no versionar el `.venv/` y se configuró GitHub Codespaces (`devcontainer.json`). Luego se **organizó el código en capas** (`routes`, `controllers`, `models`, `views`, `config`) con archivos vacíos por dashboard y por colección. La decisión clave: separar *qué URL existe*, *qué cálculo se hace*, *qué consulta se lanza* y *cómo se ve el JSON*, para que cada archivo haga una sola cosa y sea fácil de encontrar y probar.
+
+### Paso 2 — Conexión a MongoDB
+
+`app/config/database.py` crea un `MongoClient` con un `serverSelectionTimeoutMS=5000` (si Mongo no responde, falla a los 5 segundos en vez de colgarse) y define una variable por colección: `fundaciones`, `proyectos`, `usuarios`, `voluntarios`, `donaciones`, `horas`. Las credenciales salen del `.env` con `python-dotenv`, así que cambiar de base no toca el código.
+
+En `main.py` se registró un manejador para `ConnectionFailure` que devuelve **503** con un mensaje claro cuando no hay conexión.
+
+### Paso 3 — Utilidades comunes (`models/comun.py`)
+
+Antes de escribir consultas se resolvieron los problemas que traen los datos de Spring Boot:
+
+- **Montos**: Spring guarda `BigDecimal` como texto o como `Decimal128` según la versión. `numero()` acepta cualquiera de los dos (y `None`) y devuelve un `int` o `float` normal.
+- **Ids**: `clave()` convierte el id de la URL a `ObjectId` para buscar por `_id`; si no es un ObjectId válido lo deja como texto. Las referencias entre colecciones (`fundacionId`, `usuarioId`…) se comparan como texto.
+- **Meses**: `ultimos_meses(n)` y `suma_por_mes()` agrupan sumas por mes (`YYYY-MM`) y **rellenan con 0 los meses sin datos**, para que las gráficas de la app no tengan huecos. Las usan tanto donaciones como horas.
+
+### Paso 4 — Modelos (consultas)
+
+Un archivo por colección, sin cálculos, solo preguntas a Mongo: contar donaciones, agrupar fundaciones por estado, listar proyectos de una fundación, contar usuarios distintos con participación activa, etc. Los controladores nunca tocan `pymongo` directamente.
+
+### Paso 5 — Controladores (cálculos)
+
+Aquí está la lógica de negocio: sumar fondos, calcular el **avance** de un proyecto como porcentaje de tiempo transcurrido entre `fechaInicio` y `fechaFin`, decidir el **estado** de un voluntario (`ACTIVO` > `PAUSADO` > `COMPLETADO` > `SIN_ACTIVIDAD`), reunir las fundaciones donde un usuario donó o participa, y lanzar `404` si la fundación o el usuario no existen.
+
+### Paso 6 — Vistas y rutas
+
+Las **vistas** dan al JSON exactamente los nombres que espera la app (`fondosRecaudados`, `donacionesTotales`…). Las **rutas** solo declaran la URL y validan parámetros con `Query` (por ejemplo `meses` entre 1 y 24, `limit` entre 1 y 50 → si no, `422`). `main.py` únicamente hace `include_router(...)` de cada una.
+
+### Paso 7 — Las horas de voluntariado
+
+El modelo de datos de Spring no guarda horas en ninguna tabla, pero el dashboard de voluntario las necesita. Se definió una colección nueva `horas` con la forma `{usuarioId, proyectoId, horas, fecha}` (`fecha` como fecha de Mongo). Mientras no exista, `horasVoluntariado` devuelve `0` y `horas-por-mes` devuelve los meses en cero, sin error.
+
+### Paso 8 — Modelo de predicción J48
+
+Se agregó la predicción de éxito de proyectos (detalle en la [sección 7](#7-modelo-de-predicción-j48)):
+
+1. Se copiaron los 1000 proyectos de ejemplo de la plantilla de Minería de Datos II a un CSV y se generó el ARFF para Weka.
+2. Se programó el algoritmo J48 (C4.5) en **Python puro**, siguiendo la implementación de Weka, para no depender de Java ni de scikit-learn.
+3. Se entrenó, se evaluó con validación cruzada de 10 pliegues y se guardó el árbol en `artefactos/modelo.json` (la API no reentrena al arrancar).
+4. Se crearon `POST /api/prediccion/exito-proyecto` y `GET /api/prediccion/modelo`, con validación de los datos de entrada.
+
+### Paso 9 — Pruebas automáticas
+
+Se agregó `pytest` con `mongomock` (una Mongo simulada en memoria) para probar los endpoints sin una base real. Para el modelo se comprobó que el J48 reproduce **exactamente** el árbol que Weka genera con su dataset de ejemplo `weather.numeric`.
+
+### Paso 10 — Seguridad con JWT
+
+Hasta aquí cualquiera con la URL podía consultar todo. Se implementó en dos etapas:
+
+1. **Validación de tokens y roles** (`app/security.py`): cada router declara qué rol necesita con `dependencies=[Depends(...)]`, de modo que **los controladores no cambiaron**. Se cubrieron los casos de ataque comunes (firma falsa, token expirado, `alg=none`, sin `exp`).
+2. **Registro y login propios** (`/api/auth`): contraseñas con scrypt, registro que siempre crea `VOLUNTARIO`, bloqueo por intentos fallidos y un script para crear administradores.
+
+Detalle en la [sección 8](#8-seguridad-jwt-roles-registro-y-login).
+
+### Paso 11 — Verificación
+
+Se ejecutó la suite completa (**41 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
+
+## 5. Arquitectura y cómo viaja una petición
+
+```
+Petición → seguridad (JWT + rol) → routes → controllers → models → MongoDB
+                                                  ↓
+                                                views → Respuesta JSON
+```
+
+| Carpeta | Qué hace | Ejemplo |
+|---|---|---|
+| `routes/` | Define la URL y valida parámetros; sin lógica | `GET /api/dashboard/admin/resumen` |
+| `controllers/` | Junta los datos y hace los cálculos | suma fondos, calcula el avance |
+| `models/` | Consultas a Mongo, un archivo por colección | `donacion_model.contar()` |
+| `views/` | Arma el JSON con los nombres que espera la app | `resumen_view(...)` |
+| `config/` | Conexión y configuración | `database.py`, `seguridad.py` |
+
+### Ejemplo completo: resumen del dashboard general
+
+**Ruta** (`routes/admin_routes.py`), con la seguridad declarada en el router:
+
+```python
+router = APIRouter(prefix="/api/dashboard/admin", tags=["Dashboard General"],
+                   dependencies=[Depends(requiere_admin)])
+
+@router.get("/resumen")
+def resumen():
+    return controller.resumen()
+```
+
+**Controlador** (`controllers/admin_controller.py`): pide cada dato a su modelo.
+
+```python
+def resumen():
+    fondos = sum(f["fondos"] for f in fundacion_model.fondos_por_fundacion())
+    return admin_view.resumen_view(
+        numero(fondos),
+        donacion_model.contar(),
+        fundacion_model.contar_por_estado()["APROBADA"],
+        voluntario_model.usuarios_activos(),
+    )
+```
+
+**Modelo** (`models/voluntario_model.py`): la consulta.
+
+```python
+def usuarios_activos():
+    return len(voluntarios.distinct("usuarioId", {"estado": "ACTIVO"}))
+```
+
+**Vista** (`views/admin_view.py`): el JSON final.
+
+```python
+def resumen_view(fondos, donaciones, fundaciones_aprobadas, voluntarios_activos):
+    return {
+        "fondosRecaudados": fondos,
+        "donacionesTotales": donaciones,
+        "fundacionesAprobadas": fundaciones_aprobadas,
+        "voluntariosActivos": voluntarios_activos,
+    }
+```
+
+### Colecciones de MongoDB
+
+Revisa que estos nombres coincidan con los de tu base. Si Spring las creó en singular (`fundacion`, `proyecto`…), cámbialos solo en `app/config/database.py`. Si no coinciden, la API responde con ceros y listas vacías, **sin error**.
+
+| Colección | Campos que usa la API |
+|---|---|
+| `fundaciones` | `nombre`, `fondos`, `estado` (`APROBADA`/`PENDIENTE`/`RECHAZADA`) |
+| `proyectos` | `nombre`, `estado` (`EN_CURSO`…), `fundacionId`, `fechaInicio`, `fechaFin` |
+| `usuarios` | `nombre`, `email`, `passwordHash`, `rol`, `fundacionId` (los tres últimos los agrega el login propio) |
+| `voluntarios` | `usuarioId`, `proyectoId`, `fundacionId`, `estado` (`ACTIVO`/`PAUSADO`/`COMPLETADO`), `rol`. Un registro por cada proyecto en que participa un usuario |
+| `donaciones` | `usuarioId`, `fundacionId`, `monto`, `fecha` |
+| `horas` | `usuarioId`, `proyectoId`, `horas`, `fecha` (tipo fecha). **No existe en Spring: hay que crearla** |
+
+Si alguna relación está guardada como `@DBRef` en vez de un id en texto, hay que ajustar el filtro en el modelo de esa colección.
+
+## 6. Endpoints y cálculos de los dashboards
+
+Todos exigen `Authorization: Bearer <token>` salvo `GET /` y los de `/api/auth/register` y `/login`.
+
+### Dashboard General — `/api/dashboard/admin` (solo `ADMIN`)
+
+| Endpoint | Cálculo |
+|---|---|
+| `GET /resumen` | `fondosRecaudados`: suma de `Fundacion.fondos` · `donacionesTotales`: conteo de donaciones · `fundacionesAprobadas`: fundaciones `APROBADA` · `voluntariosActivos`: usuarios distintos con una participación `ACTIVO` |
+| `GET /donaciones-por-mes?meses=6` | Suma de `Donacion.monto` por mes de `fecha`; los meses sin donaciones salen con `0` |
+| `GET /top-fundaciones?limit=5` | Fundaciones ordenadas por `fondos`, de mayor a menor |
+| `GET /estado-fundaciones` | Conteo por estado; siempre devuelve los tres |
+
+### Mi Fundación — `/api/dashboard/fundacion/{id}` (`ADMIN`, o `FUNDACION` de esa fundación)
+
+`{id}` es el id de la fundación.
+
+| Endpoint | Cálculo |
+|---|---|
+| `GET /resumen` | `fondosRecaudados`: `Fundacion.fondos` · `donacionesRecibidas`: donaciones con ese `fundacionId` · `proyectosActivos`: proyectos `EN_CURSO` · `voluntariosInscritos`: usuarios distintos en `Voluntario` |
+| `GET /voluntarios-por-estado` | Conteo de `Voluntario` por estado (`ACTIVO`, `PAUSADO`, `COMPLETADO`) |
+| `GET /proyectos` | Nombre, estado y `avance` de cada proyecto |
+
+`avance` no existe en el modelo; se calcula con las fechas: porcentaje de tiempo transcurrido entre `fechaInicio` y `fechaFin` (0 si no ha empezado, 100 si ya terminó).
+
+### Mi Actividad — `/api/dashboard/voluntario/{id}` (`ADMIN`, o el propio usuario)
+
+`{id}` es el id del **usuario** (un usuario tiene un registro `Voluntario` por cada proyecto).
+
+| Endpoint | Cálculo |
+|---|---|
+| `GET /resumen` | `horasVoluntariado`: suma de horas · `proyectosActivos`: participaciones `ACTIVO` · `donacionesRealizadas`: conteo · `fundacionesApoyadas`: fundaciones distintas donde donó o participa · `estado`: `ACTIVO` si tiene alguna participación activa; si no, `PAUSADO`, `COMPLETADO` o `SIN_ACTIVIDAD` |
+| `GET /horas-por-mes?meses=6` | Suma de horas por mes; meses sin registro salen con `0` |
+| `GET /proyectos` | Nombre del proyecto, de la fundación y rol (por defecto `Voluntario`) |
+| `GET /donaciones-recientes?limit=5` | Últimas donaciones con fecha, monto y nombre de la fundación |
+
+### Predicción — `/api/prediccion` (cualquier usuario autenticado; no usa MongoDB)
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /exito-proyecto` | Recibe los datos de un proyecto y devuelve `exito`, `probabilidad`, `presupuestoCumplido` y `regla` |
+| `GET /modelo` | Algoritmo, tamaño del árbol y métricas |
+
+### Códigos de error
+
+| Código | Cuándo |
+|---|---|
+| `401` | Sin token, inválido, expirado o login incorrecto |
+| `403` | Token válido pero sin permiso |
+| `404` | La fundación o el usuario no existen |
+| `409` | Correo ya registrado |
+| `422` | Parámetro o cuerpo inválido |
+| `429` | Demasiados intentos de login fallidos |
+| `503` | Sin conexión a Mongo, o falta `JWT_SECRET` |
+
+## 7. Modelo de predicción J48
+
+### Qué es y por qué
+
+Un **árbol de decisión** es una cadena de preguntas de tipo sí/no que termina en una respuesta. Es **aprendizaje supervisado**: nadie escribió las preguntas, el programa las descubrió estudiando 1000 proyectos de los que ya se sabía si habían sido exitosos. **J48** es la implementación de C4.5 que trae Weka (la herramienta vista en clase); aquí está programado en Python puro, así que no necesita Java, Weka ni scikit-learn.
+
+```
+¿Se recaudó al menos el 90 % del presupuesto?
+ ├─ Sí → ¿La fundación está aprobada?
+ │        ├─ Sí → ÉXITO
+ │        └─ No → ¿Dura 187 días o menos?  Sí → ÉXITO · No → NO ÉXITO
+ └─ No → ¿Dura más de 176 días? → NO ÉXITO
+          (si dura menos, sigue preguntando por voluntarios, categoría…)
+```
+
+### Dataset `proyectos_exito_san`
+
+1000 proyectos (SI: 710, NO: 290), sintéticos y con ~8 % de ruido, en `modelo_j48/datos/` (CSV y ARFF).
+
+| Atributo | Tipo | Valores |
+|---|---|---|
+| `categoriaProyecto` | nominal | Ambiente, Cultura, Educacion, Salud, Social |
+| `duracionDias` | numérico | 30 a 240 |
+| `voluntariosAsignados` | numérico | 2 a 40 |
+| `fondosAsignados`, `fondosRecaudados` | numérico | COP |
+| `estadoFundacion` | nominal | APROBADA, PENDIENTE |
+| `presupuestoCumplido` | nominal | SI si `fondosRecaudados` ≥ 90 % de `fondosAsignados` (la API lo calcula; no se envía) |
+| `trimestreInicio` | nominal | Q1, Q2, Q3, Q4 |
+| **`exito`** (clase) | nominal | SI / NO |
+
+### Archivos (`api-san/modelo_j48/`)
+
+| Archivo | Qué hace |
+|---|---|
+| `j48.py` | El algoritmo: construcción, poda, predicción y guardado |
+| `datos.py` | Esquema, lectura del CSV, exportación a ARFF |
+| `evaluacion.py` | Validación cruzada estratificada y métricas |
+| `entrenar.py` | Entrena, evalúa y guarda los artefactos |
+| `predictor.py` | Carga el modelo guardado y predice (lo que usa la API) |
+| `artefactos/modelo.json`, `arbol.txt` | Modelo entrenado + métricas, y el árbol en formato de texto de Weka |
+
+### Cómo funciona el algoritmo
+
+1. **Elegir el corte.** En cada nodo se prueba cada atributo: los nominales abren una rama por valor y los numéricos se parten en `<= umbral` / `> umbral`. Gana el de mayor *razón de ganancia* entre los que tienen una ganancia de información al menos igual al promedio. Los cortes numéricos se penalizan con la corrección MDL.
+2. **Parar.** Un nodo queda como hoja si todas sus instancias son de la misma clase, si tiene menos de 4, o si ningún corte deja al menos 2 instancias en dos ramas (`-M 2`).
+3. **Podar.** Con el árbol completo se estima de forma pesimista el error de cada subárbol (confianza `-C 0.25`) y se reemplaza por una hoja, o por su rama más grande, cuando eso no lo empeora.
+
+### Entrenar
+
+Desde `api-san/`:
+
+```bash
+python -m modelo_j48.entrenar
+```
+
+Imprime el árbol y las métricas, y reescribe `artefactos/` y el `.arff`. El resultado es determinista. Si cambias el CSV, vuelve a entrenar y reinicia la API.
+
+### Resultados
+
+Árbol de 55 nodos y 35 hojas, con los parámetros por defecto de Weka (`-C 0.25 -M 2`).
+
+| Evaluación | Exactitud | Kappa |
+|---|---|---|
+| Validación cruzada estratificada, 10 pliegues | **83,2 %** | 0,57 |
+| Sobre los datos de entrenamiento | 88,6 % | — |
+
+| Real \ Predicha (validación cruzada) | NO | SI |
+|---|---|---|
+| **NO** | 186 | 104 |
+| **SI** | 64 | 646 |
+
+Reconoce bien los proyectos exitosos (91 %) y le cuesta más reconocer los que fracasan (64 %). La cifra que vale es la de validación cruzada; la de entrenamiento es optimista. Como el dataset es **inventado**, no se sabe cómo se comportaría con proyectos reales.
+
+### Usarlo
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/prediccion/exito-proyecto \
+  -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
+  -d '{"categoriaProyecto":"Educacion","duracionDias":120,"voluntariosAsignados":15,
+       "fondosAsignados":12500000,"fondosRecaudados":11875000,
+       "estadoFundacion":"APROBADA","trimestreInicio":"Q3"}'
+```
+
+```json
+{
+  "exito": "SI",
+  "probabilidad": 0.9143,
+  "presupuestoCumplido": "SI",
+  "regla": ["presupuestoCumplido = SI", "estadoFundacion = APROBADA"]
+}
+```
+
+En palabras: *"Sí será exitoso, con 91 % de seguridad, porque cumplió el presupuesto y la fundación está aprobada."* `probabilidad` es la proporción de proyectos de entrenamiento de esa hoja que tienen la clase predicha. Un valor fuera de la lista (otra categoría, `RECHAZADA`, `Q5`…) responde `422`.
+
+### Fidelidad con Weka
+
+`j48.py` sigue el código de Weka, incluidos los detalles que cambian el resultado (corrección MDL, ajuste del umbral a un valor existente en los datos, colapso y elevación de subárboles). Una prueba comprueba que reproduce exactamente el árbol de Weka para `weather.numeric`. El árbol de `proyectos_exito_san` **no** se ha comparado contra una ejecución real de Weka; para hacerlo, abre `datos/proyectos_exito_san.arff` en Weka, elige `trees > J48` y compara con `artefactos/arbol.txt`. No maneja valores faltantes ni pesos, porque el dataset no los tiene.
+
+Hay una versión sin tecnicismos en [GUIA_MODELO_J48.md](GUIA_MODELO_J48.md).
+
+## 8. Seguridad: JWT, roles, registro y login
+
+### Idea general
+
+La API **valida JWT** firmados con un secreto (`JWT_SECRET`). Esos tokens pueden venir de dos lugares y ambos funcionan a la vez si comparten el secreto:
+
+1. **El login propio de la API** (`/api/auth/register` y `/login`).
+2. **El backend de Spring Boot**, si ya autentica usuarios.
+
+```
+App móvil ──login──▶ API (o Spring Boot) ──JWT──▶ App móvil
+App móvil ──GET + "Authorization: Bearer <JWT>"──▶ API SAN (valida firma, expiración y rol)
+```
+
+### Reglas de acceso
+
+| Endpoints | Quién puede |
+|---|---|
+| `GET /`, `POST /api/auth/register`, `POST /api/auth/login` | Público |
+| `GET /api/auth/me` | Cualquier usuario autenticado |
+| `/api/dashboard/admin/*` | Solo `ADMIN` |
+| `/api/dashboard/fundacion/{id}/*` | `ADMIN`, o rol `FUNDACION` cuyo claim `fundacionId` == `{id}` |
+| `/api/dashboard/voluntario/{id}/*` | `ADMIN`, o el usuario cuyo `sub` == `{id}` |
+| `/api/prediccion/*` | Cualquier usuario autenticado |
+
+La regla por `{id}` evita que un voluntario lea el dashboard de otro cambiando el id en la URL.
+
+### Qué debe traer el token
+
+| Claim | Obligatorio | Uso |
+|---|---|---|
+| `sub` | Sí | Id del usuario |
+| `exp` | Sí | Expiración |
+| `rol` (o `roles`) | Sí | Texto o lista: `ADMIN`, `FUNDACION`, `VOLUNTARIO`. Se ignoran mayúsculas y el prefijo `ROLE_` de Spring |
+| `fundacionId` | Solo `FUNDACION` | Fundación a la que pertenece |
+| `iss` | Opcional | Se valida solo si defines `JWT_ISSUER` |
+
+Si Spring usa otros nombres de claim, se cambian en `.env` (`JWT_CLAIM_ROL`, `JWT_CLAIM_FUNDACION`); los valores de rol, en `app/config/seguridad.py`.
+
+### Registro y login
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/auth/register` | Crea un usuario con rol `VOLUNTARIO` y devuelve el token (201). Campos: `nombre` (2–100), `email` válido, `password` (8–128) |
+| `POST /api/auth/login` | Valida correo y contraseña y devuelve el token |
+| `GET /api/auth/me` | Perfil del usuario del token |
+
+```json
+{
+  "access_token": "eyJhbGciOi...",
+  "token_type": "bearer",
+  "expires_in": 3600,
+  "usuario": {"id": "6736a1...", "nombre": "Ana Pérez", "email": "ana@correo.com", "rol": "VOLUNTARIO", "fundacionId": null}
+}
+```
+
+El `sub` del token es el `_id` del usuario, por eso `/api/dashboard/voluntario/{ese id}` funciona con ese mismo token. Los usuarios se guardan en `usuarios` con `nombre`, `email` (minúsculas), `passwordHash`, `rol`, `fundacionId` y `creadoEn`.
+
+### Medidas de seguridad
+
+- **Firma y algoritmo**: `jwt.decode(..., algorithms=[JWT_ALGORITHM])` con lista fija; un token `alg=none` o con otro algoritmo se rechaza. `exp` y `sub` son obligatorios.
+- **Falla cerrada**: sin `JWT_SECRET` responde `503`; nunca acepta tokens sin verificar.
+- **Contraseñas**: hash **scrypt** de la biblioteca estándar, sal aleatoria por usuario, comparación en tiempo constante. Formato `scrypt$N$r$p$sal$hash`, así los parámetros pueden subir luego sin invalidar hashes viejos. Nunca se guardan ni se devuelven en texto plano.
+- **Sin escalada de privilegios**: el registro público **ignora** cualquier `rol` o `fundacionId` enviado y siempre crea `VOLUNTARIO`. Los `ADMIN` y `FUNDACION` se crean solo desde el servidor:
+  ```powershell
+  python -m scripts.crear_usuario --email fund@san.com --nombre "Manos Unidas" --rol FUNDACION --fundacion ID_FUNDACION
+  ```
+- **Login que no filtra información**: correo inexistente y contraseña incorrecta dan el mismo `401` y mensaje; si el correo no existe se verifica contra un hash falso para que el tiempo de respuesta sea parecido.
+- **Fuerza bruta**: tras 5 fallos del mismo correo desde la misma IP responde `429` durante 15 minutos, incluso con la contraseña correcta. El contador está en memoria (se reinicia con el servidor y no se comparte entre workers).
+- **Correo único**: se comprueba antes de insertar y hay un índice único parcial en Mongo (solo documentos con `email`, para no chocar con usuarios de Spring que no lo tengan).
+- Los usuarios de Spring **sin `passwordHash` no pueden entrar** por este login.
+
+### Archivos de seguridad
+
+| Archivo | Papel |
+|---|---|
+| `app/config/seguridad.py` | Lee la configuración JWT del entorno |
+| `app/security.py` | `crear_token`, `usuario_actual`, `requiere_admin`, `requiere_fundacion`, `requiere_voluntario` |
+| `app/passwords.py` | Hash y verificación de contraseñas |
+| `app/routes/auth_routes.py`, `controllers/auth_controller.py`, `views/auth_view.py` | Registro, login y perfil |
+| `app/models/usuario_model.py` | `buscar_por_email`, `crear` |
+| `scripts/generar_token.py`, `scripts/crear_usuario.py` | Herramientas de desarrollo y administración |
+
+## 9. Pruebas
+
+```bash
+cd api-san
+pytest
+```
+
+**41 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+
+| Archivo | Pruebas | Qué cubre |
+|---|---|---|
+| `tests/test_api.py` | 4 | Los 11 endpoints de dashboards con datos de ejemplo |
+| `tests/test_modelo_j48.py` | 9 | J48 igual al árbol de Weka en `weather.numeric`, validación cruzada, predictor |
+| `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
+| `tests/test_auth.py` | 12 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos |
+
+`tests/conftest.py` parchea `MongoClient` con `mongomock`, fija un `JWT_SECRET` de pruebas y entrega un cliente con token `ADMIN` (`client`) y otro sin token (`anonimo`).
+
+Dependencias: `requirements.txt` (fastapi, uvicorn, pymongo, python-dotenv, pydantic, PyJWT…) y `requirements-dev.txt` (agrega pytest, ruff, mongomock).
+
+## 10. Cómo agregar un endpoint nuevo
+
+Ejemplo: `GET /api/dashboard/admin/total-usuarios`.
+
+1. **Modelo** (`models/usuario_model.py`):
+   ```python
+   def contar():
+       return usuarios.count_documents({})
+   ```
+2. **Controlador** (`controllers/admin_controller.py`):
+   ```python
+   def total_usuarios():
+       return {"total": usuario_model.contar()}
+   ```
+3. **Ruta** (`routes/admin_routes.py`):
+   ```python
+   @router.get("/total-usuarios")
+   def total_usuarios():
+       return controller.total_usuarios()
+   ```
+
+Aparece automáticamente en `/docs` y hereda la seguridad del router (`ADMIN`). Agrega una prueba en `tests/test_api.py`.
+
+## 11. Solución de problemas
+
+| Síntoma | Causa y solución |
+|---|---|
+| `ModuleNotFoundError: No module named 'pymongo'` (traceback largo con `SpawnProcess-1`) | Las dependencias no están instaladas en el `.venv`. El error real es la **última línea**; lo demás es la cadena interna de uvicorn. Activa el venv y corre `pip install -r requirements-dev.txt` |
+| `No matching distribution found for requeriments-dev.txt` | Faltó `-r` o el nombre está mal escrito. Es `pip install -r requirements-dev.txt` |
+| Todo responde `503` | Falta `JWT_SECRET` en `.env`, o no hay conexión a Mongo (revisa `MONGO_URI`) |
+| Todo responde `401` | Falta la cabecera `Authorization: Bearer <token>`, o el token expiró o se firmó con otro secreto |
+| Los dashboards devuelven ceros y listas vacías | Los nombres de colección o `DB_NAME` no coinciden con tu base (ver sección 5) |
+| `429` en el login | Superaste los intentos fallidos; espera la ventana o reinicia el servidor en desarrollo |
+
+## 12. Pendientes y limitaciones
+
+- **Alinear con Spring Boot**: confirmar secreto, algoritmo y nombres de claims/roles que emite. Si usa RS256, hay que poner la clave pública en `JWT_SECRET` y `JWT_ALGORITHM=RS256`. Si Spring ya maneja usuarios con otro formato de contraseña, conviene un único sistema de login.
+- **Producción**: usar **HTTPS**, restringir **CORS** (hoy no hay configurado) y mover el contador de intentos de login a Redis si hay varios workers.
+- **Sin** recuperación de contraseña, verificación de correo, refresh tokens ni revocación de tokens (se acorta `JWT_EXPIRA_MINUTOS` o se rota `JWT_SECRET`).
+- La colección `horas` hay que crearla; mientras no exista, las horas valen 0.
+- El modelo J48 se entrenó con datos sintéticos y no se ha comparado contra una ejecución real de Weka.
+- `requirements.txt` es un `pip freeze` amplio con paquetes que el proyecto no usa directamente (opentelemetry, sentry-sdk…).

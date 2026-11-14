@@ -1,8 +1,9 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.controllers import fundacion_controller as controller
+from app.security import requiere_fundacion
 
-router = APIRouter(prefix="/api/dashboard/fundacion", tags=["Mi Fundación"])
+router = APIRouter(prefix="/api/dashboard/fundacion", tags=["Mi Fundación"], dependencies=[Depends(requiere_fundacion)])
 
 
 @router.get("/{id}/resumen")

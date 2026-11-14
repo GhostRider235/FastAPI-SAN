@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from app.controllers import voluntario_controller as controller
+from app.security import requiere_voluntario
 
-router = APIRouter(prefix="/api/dashboard/voluntario", tags=["Mi Actividad"])
+router = APIRouter(prefix="/api/dashboard/voluntario", tags=["Mi Actividad"], dependencies=[Depends(requiere_voluntario)])
 
 
 @router.get("/{id}/resumen")

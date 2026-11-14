@@ -1,11 +1,12 @@
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.controllers import prediccion_controller as controller
+from app.security import usuario_actual
 
-router = APIRouter(prefix="/api/prediccion", tags=["Predicción J48"])
+router = APIRouter(prefix="/api/prediccion", tags=["Predicción J48"], dependencies=[Depends(usuario_actual)])
 
 
 class Proyecto(BaseModel):

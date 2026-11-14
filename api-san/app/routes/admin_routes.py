@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from app.controllers import admin_controller as controller
+from app.security import requiere_admin
 
-router = APIRouter(prefix="/api/dashboard/admin", tags=["Dashboard General"])
+router = APIRouter(prefix="/api/dashboard/admin", tags=["Dashboard General"], dependencies=[Depends(requiere_admin)])
 
 
 @router.get("/resumen")
