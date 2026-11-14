@@ -1,0 +1,58 @@
+presupuestoCumplido = NO
+|   duracionDias <= 176
+|   |   estadoFundacion = APROBADA
+|   |   |   duracionDias <= 121
+|   |   |   |   voluntariosAsignados <= 8
+|   |   |   |   |   categoriaProyecto = Ambiente: SI (3.0/1.0)
+|   |   |   |   |   categoriaProyecto = Cultura: SI (6.0)
+|   |   |   |   |   categoriaProyecto = Educacion: NO (2.0/1.0)
+|   |   |   |   |   categoriaProyecto = Salud: NO (8.0/2.0)
+|   |   |   |   |   categoriaProyecto = Social: NO (3.0/1.0)
+|   |   |   |   voluntariosAsignados > 8: SI (123.0/10.0)
+|   |   |   duracionDias > 121
+|   |   |   |   trimestreInicio = Q1
+|   |   |   |   |   voluntariosAsignados <= 16: NO (6.0/1.0)
+|   |   |   |   |   voluntariosAsignados > 16: SI (16.0/6.0)
+|   |   |   |   trimestreInicio = Q2
+|   |   |   |   |   categoriaProyecto = Ambiente: SI (6.0/1.0)
+|   |   |   |   |   categoriaProyecto = Cultura: SI (2.0)
+|   |   |   |   |   categoriaProyecto = Educacion
+|   |   |   |   |   |   duracionDias <= 151: NO (3.0)
+|   |   |   |   |   |   duracionDias > 151: SI (3.0)
+|   |   |   |   |   categoriaProyecto = Salud
+|   |   |   |   |   |   duracionDias <= 161: NO (4.0)
+|   |   |   |   |   |   duracionDias > 161: SI (3.0/1.0)
+|   |   |   |   |   categoriaProyecto = Social: NO (6.0)
+|   |   |   |   trimestreInicio = Q3: NO (15.0/5.0)
+|   |   |   |   trimestreInicio = Q4
+|   |   |   |   |   categoriaProyecto = Ambiente
+|   |   |   |   |   |   fondosAsignados <= 13400000: SI (3.0)
+|   |   |   |   |   |   fondosAsignados > 13400000: NO (4.0)
+|   |   |   |   |   categoriaProyecto = Cultura: SI (5.0/1.0)
+|   |   |   |   |   categoriaProyecto = Educacion: NO (1.0)
+|   |   |   |   |   categoriaProyecto = Salud
+|   |   |   |   |   |   fondosAsignados <= 24100000: SI (4.0)
+|   |   |   |   |   |   fondosAsignados > 24100000: NO (3.0/1.0)
+|   |   |   |   |   categoriaProyecto = Social: SI (3.0/1.0)
+|   |   estadoFundacion = PENDIENTE
+|   |   |   voluntariosAsignados <= 9: NO (11.0)
+|   |   |   voluntariosAsignados > 9
+|   |   |   |   categoriaProyecto = Ambiente: SI (7.0/3.0)
+|   |   |   |   categoriaProyecto = Cultura: NO (17.0/3.0)
+|   |   |   |   categoriaProyecto = Educacion: SI (11.0/4.0)
+|   |   |   |   categoriaProyecto = Salud
+|   |   |   |   |   fondosRecaudados <= 11390691: NO (4.0)
+|   |   |   |   |   fondosRecaudados > 11390691: SI (4.0/1.0)
+|   |   |   |   categoriaProyecto = Social
+|   |   |   |   |   duracionDias <= 127: SI (6.0/1.0)
+|   |   |   |   |   duracionDias > 127: NO (2.0)
+|   duracionDias > 176: NO (122.0/9.0)
+presupuestoCumplido = SI
+|   estadoFundacion = APROBADA: SI (467.0/40.0)
+|   estadoFundacion = PENDIENTE
+|   |   duracionDias <= 187: SI (90.0/13.0)
+|   |   duracionDias > 187: NO (27.0/8.0)
+
+Number of Leaves  : 	35
+
+Size of the tree : 	55

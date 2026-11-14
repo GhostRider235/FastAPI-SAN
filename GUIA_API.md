@@ -1,6 +1,6 @@
 # Guía de la API SAN (dashboards)
 
-Cómo está construida la API de `api-san/`: 11 endpoints `GET` que entregan los datos **ya calculados** para los 3 dashboards de la app móvil. La API solo lee de MongoDB; no crea ni modifica nada.
+Cómo está construida la API de `api-san/`: 11 endpoints `GET` que entregan los datos **ya calculados** para los 3 dashboards de la app móvil, más la predicción de éxito de proyectos con un árbol J48. La API solo lee de MongoDB; no crea ni modifica nada.
 
 ## 1. Puesta en marcha
 
@@ -140,6 +140,15 @@ def resumen_view(fondos, donaciones, fundaciones_aprobadas, voluntarios_activos)
 | `/donaciones-recientes?limit=5` | Últimas donaciones con fecha, monto y nombre de la fundación |
 
 Errores: `404` si la fundación o el usuario no existen · `422` parámetro inválido · `503` sin conexión a Mongo.
+
+### Predicción J48 — `/api/prediccion`
+
+No usa MongoDB: responde con el árbol de decisión entrenado que vive en `api-san/modelo_j48/` (ver su `README.md`).
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /exito-proyecto` | Recibe los datos de un proyecto y devuelve si será exitoso (`exito`: `SI`/`NO`), la `probabilidad` y la `regla` del árbol que se aplicó |
+| `GET /modelo` | Algoritmo, tamaño del árbol y métricas del modelo |
 
 ## 5. Las horas de voluntariado
 

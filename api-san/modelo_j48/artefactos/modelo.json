@@ -1,0 +1,544 @@
+{
+ "algoritmo": "J48 (C4.5) -C 0.25 -M 2",
+ "dataset": "proyectos_exito_san",
+ "clase": "exito",
+ "hojas": 35,
+ "tamanoArbol": 55,
+ "metricas": {
+  "validacionCruzada10": {
+   "instancias": 1000,
+   "exactitud": 0.832,
+   "kappa": 0.5747,
+   "porClase": {
+    "NO": {
+     "precision": 0.744,
+     "sensibilidad": 0.6414,
+     "f1": 0.6889,
+     "instancias": 290
+    },
+    "SI": {
+     "precision": 0.8613,
+     "sensibilidad": 0.9099,
+     "f1": 0.8849,
+     "instancias": 710
+    }
+   },
+   "matrizConfusion": {
+    "NO": {
+     "NO": 186,
+     "SI": 104
+    },
+    "SI": {
+     "NO": 64,
+     "SI": 646
+    }
+   }
+  },
+  "entrenamiento": {
+   "instancias": 1000,
+   "exactitud": 0.886,
+   "kappa": 0.7077,
+   "porClase": {
+    "NO": {
+     "precision": 0.8697,
+     "sensibilidad": 0.7138,
+     "f1": 0.7841,
+     "instancias": 290
+    },
+    "SI": {
+     "precision": 0.8911,
+     "sensibilidad": 0.9563,
+     "f1": 0.9226,
+     "instancias": 710
+    }
+   },
+   "matrizConfusion": {
+    "NO": {
+     "NO": 207,
+     "SI": 83
+    },
+    "SI": {
+     "NO": 31,
+     "SI": 679
+    }
+   }
+  }
+ },
+ "modelo": {
+  "parametros": {
+   "confianza": 0.25,
+   "min_obj": 2,
+   "podar": true,
+   "elevar_subarbol": true
+  },
+  "atributos": [
+   {
+    "nombre": "categoriaProyecto",
+    "tipo": "nominal",
+    "valores": [
+     "Ambiente",
+     "Cultura",
+     "Educacion",
+     "Salud",
+     "Social"
+    ]
+   },
+   {
+    "nombre": "duracionDias",
+    "tipo": "numerico"
+   },
+   {
+    "nombre": "voluntariosAsignados",
+    "tipo": "numerico"
+   },
+   {
+    "nombre": "fondosAsignados",
+    "tipo": "numerico"
+   },
+   {
+    "nombre": "fondosRecaudados",
+    "tipo": "numerico"
+   },
+   {
+    "nombre": "estadoFundacion",
+    "tipo": "nominal",
+    "valores": [
+     "APROBADA",
+     "PENDIENTE"
+    ]
+   },
+   {
+    "nombre": "presupuestoCumplido",
+    "tipo": "nominal",
+    "valores": [
+     "NO",
+     "SI"
+    ]
+   },
+   {
+    "nombre": "trimestreInicio",
+    "tipo": "nominal",
+    "valores": [
+     "Q1",
+     "Q2",
+     "Q3",
+     "Q4"
+    ]
+   }
+  ],
+  "clases": [
+   "NO",
+   "SI"
+  ],
+  "arbol": {
+   "dist": [
+    290,
+    710
+   ],
+   "atributo": 6,
+   "umbral": null,
+   "hijos": [
+    {
+     "dist": [
+      218,
+      198
+     ],
+     "atributo": 1,
+     "umbral": 176.0,
+     "hijos": [
+      {
+       "dist": [
+        105,
+        189
+       ],
+       "atributo": 5,
+       "umbral": null,
+       "hijos": [
+        {
+         "dist": [
+          65,
+          167
+         ],
+         "atributo": 1,
+         "umbral": 121.0,
+         "hijos": [
+          {
+           "dist": [
+            20,
+            125
+           ],
+           "atributo": 2,
+           "umbral": 8.0,
+           "hijos": [
+            {
+             "dist": [
+              10,
+              12
+             ],
+             "atributo": 0,
+             "umbral": null,
+             "hijos": [
+              {
+               "dist": [
+                1,
+                2
+               ]
+              },
+              {
+               "dist": [
+                0,
+                6
+               ]
+              },
+              {
+               "dist": [
+                1,
+                1
+               ]
+              },
+              {
+               "dist": [
+                6,
+                2
+               ]
+              },
+              {
+               "dist": [
+                2,
+                1
+               ]
+              }
+             ]
+            },
+            {
+             "dist": [
+              10,
+              113
+             ]
+            }
+           ]
+          },
+          {
+           "dist": [
+            45,
+            42
+           ],
+           "atributo": 7,
+           "umbral": null,
+           "hijos": [
+            {
+             "dist": [
+              11,
+              11
+             ],
+             "atributo": 2,
+             "umbral": 16.0,
+             "hijos": [
+              {
+               "dist": [
+                5,
+                1
+               ]
+              },
+              {
+               "dist": [
+                6,
+                10
+               ]
+              }
+             ]
+            },
+            {
+             "dist": [
+              15,
+              12
+             ],
+             "atributo": 0,
+             "umbral": null,
+             "hijos": [
+              {
+               "dist": [
+                1,
+                5
+               ]
+              },
+              {
+               "dist": [
+                0,
+                2
+               ]
+              },
+              {
+               "dist": [
+                3,
+                3
+               ],
+               "atributo": 1,
+               "umbral": 151.0,
+               "hijos": [
+                {
+                 "dist": [
+                  3,
+                  0
+                 ]
+                },
+                {
+                 "dist": [
+                  0,
+                  3
+                 ]
+                }
+               ]
+              },
+              {
+               "dist": [
+                5,
+                2
+               ],
+               "atributo": 1,
+               "umbral": 161.0,
+               "hijos": [
+                {
+                 "dist": [
+                  4,
+                  0
+                 ]
+                },
+                {
+                 "dist": [
+                  1,
+                  2
+                 ]
+                }
+               ]
+              },
+              {
+               "dist": [
+                6,
+                0
+               ]
+              }
+             ]
+            },
+            {
+             "dist": [
+              10,
+              5
+             ]
+            },
+            {
+             "dist": [
+              9,
+              14
+             ],
+             "atributo": 0,
+             "umbral": null,
+             "hijos": [
+              {
+               "dist": [
+                4,
+                3
+               ],
+               "atributo": 3,
+               "umbral": 13400000.0,
+               "hijos": [
+                {
+                 "dist": [
+                  0,
+                  3
+                 ]
+                },
+                {
+                 "dist": [
+                  4,
+                  0
+                 ]
+                }
+               ]
+              },
+              {
+               "dist": [
+                1,
+                4
+               ]
+              },
+              {
+               "dist": [
+                1,
+                0
+               ]
+              },
+              {
+               "dist": [
+                2,
+                5
+               ],
+               "atributo": 3,
+               "umbral": 24100000.0,
+               "hijos": [
+                {
+                 "dist": [
+                  0,
+                  4
+                 ]
+                },
+                {
+                 "dist": [
+                  2,
+                  1
+                 ]
+                }
+               ]
+              },
+              {
+               "dist": [
+                1,
+                2
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "dist": [
+          40,
+          22
+         ],
+         "atributo": 2,
+         "umbral": 9.0,
+         "hijos": [
+          {
+           "dist": [
+            11,
+            0
+           ]
+          },
+          {
+           "dist": [
+            29,
+            22
+           ],
+           "atributo": 0,
+           "umbral": null,
+           "hijos": [
+            {
+             "dist": [
+              3,
+              4
+             ]
+            },
+            {
+             "dist": [
+              14,
+              3
+             ]
+            },
+            {
+             "dist": [
+              4,
+              7
+             ]
+            },
+            {
+             "dist": [
+              5,
+              3
+             ],
+             "atributo": 4,
+             "umbral": 11390691.0,
+             "hijos": [
+              {
+               "dist": [
+                4,
+                0
+               ]
+              },
+              {
+               "dist": [
+                1,
+                3
+               ]
+              }
+             ]
+            },
+            {
+             "dist": [
+              3,
+              5
+             ],
+             "atributo": 1,
+             "umbral": 127.0,
+             "hijos": [
+              {
+               "dist": [
+                1,
+                5
+               ]
+              },
+              {
+               "dist": [
+                2,
+                0
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "dist": [
+        113,
+        9
+       ]
+      }
+     ]
+    },
+    {
+     "dist": [
+      72,
+      512
+     ],
+     "atributo": 5,
+     "umbral": null,
+     "hijos": [
+      {
+       "dist": [
+        40,
+        427
+       ]
+      },
+      {
+       "dist": [
+        32,
+        85
+       ],
+       "atributo": 1,
+       "umbral": 187.0,
+       "hijos": [
+        {
+         "dist": [
+          13,
+          77
+         ]
+        },
+        {
+         "dist": [
+          19,
+          8
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
