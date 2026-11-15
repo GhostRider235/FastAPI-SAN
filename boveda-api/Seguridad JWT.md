@@ -1,0 +1,14 @@
+---
+tags: [api, seguridad, jwt]
+fecha: 2026-11-14
+---
+# Seguridad JWT
+La API valida tokens JWT (HS256) con un secreto (`JWT_SECRET` en `.env`); pueden venir del login propio de la API o del backend Spring Boot. Guía completa: sección 8 del `README.md` en la raíz del repo.
+
+- Núcleo: `app/security.py` (`usuario_actual`, `requiere_admin`, `requiere_fundacion`, `requiere_voluntario`), aplicado por router con `dependencies=[Depends(...)]` (ver [[Arquitectura]]).
+- Config: `app/config/seguridad.py`. Tokens de prueba: `python -m scripts.generar_token --rol ADMIN`.
+- Reglas: admin → solo ADMIN; fundación → ADMIN o FUNDACION con `fundacionId` igual; voluntario → ADMIN o `sub` igual al id; predicción → cualquier autenticado; `GET /` público. Ver [[Endpoints]].
+- Errores: 401 token ausente/inválido/expirado, 403 sin permiso, 503 sin `JWT_SECRET`.
+- Tests: `tests/test_seguridad.py` (16). Total 29 en verde.
+- **Login propio** (`/api/auth`): `POST /register` (siempre crea VOLUNTARIO), `POST /login`, `GET /me`. Contraseñas con scrypt (`app/passwords.py`), usuarios en colección `usuarios` (`email`, `passwordHash`, `rol`, `fundacionId`). Admins/fundaciones: `python -m scripts.crear_usuario`. Bloqueo 429 tras 5 fallos (en memoria). Tests `tests/test_auth.py`; suite total 41 en verde.
+- Pendiente: confirmar claims/roles reales de Spring, HTTPS, CORS ([[Pendientes]]).

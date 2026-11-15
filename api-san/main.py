@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pymongo.errors import ConnectionFailure
 
+from app.routes.admin_gestion_routes import router as admin_gestion_router
 from app.routes.admin_routes import router as admin_router
 from app.routes.auth_routes import router as auth_router
 from app.routes.fundacion_routes import router as fundacion_router
@@ -14,6 +15,7 @@ app = FastAPI(title="API SAN - Social Action Network")
 
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(admin_gestion_router)
 app.include_router(fundacion_router)
 app.include_router(gestion_fundacion_router)
 app.include_router(voluntario_router)
