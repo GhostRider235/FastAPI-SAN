@@ -321,6 +321,22 @@ Los estados se aceptan en varios formatos (`Aprobado`, `activo`…) y se normali
 
 `python -m scripts.normalizar_registros --db registros` muestra el plan; con `--aplicar` escribe (deja un respaldo `registros_respaldo_<fecha>`); `--restaurar <respaldo>` vuelve atrás. Convierte los datos de prueba al formato Spring (camelCase, ObjectId, fechas, estados en mayúsculas), fusiona usuarios duplicados y es idempotente. Los usuarios Spring no se modifican.
 
+### Cuentas de demostración (una por rol)
+
+`python -m scripts.crear_cuentas_demo` (desde `api-san/`) crea `admin@san.com` (ADMIN), `fundacion@san.com` (FUNDACION, con 3 solicitudes de voluntarios pendientes) y `voluntario@san.com` (VOLUNTARIO, con 2 proyectos y horas). Las contraseñas se generan al azar y se muestran **una sola vez** por consola; no están en el repositorio. `--borrar` elimina todo lo creado (marcado con `seedDemo`). Para entrar como fundación en la app usa el botón "Iniciar como Fundación".
+
+### Del `.env` a variables de entorno en el despliegue
+
+El `.env` es solo para tu computador: `python-dotenv` lo lee al arrancar y lo vuelve variable de entorno **dentro de ese proceso**. Está en `.gitignore`, por eso nunca se sube. En un servidor **no subes el `.env`**: configuras las mismas variables en el panel de la plataforma y la API las lee igual (`os.getenv`), porque `load_dotenv()` no pisa las que ya existen.
+
+| Variable | Qué es | Dónde ponerla al desplegar |
+|---|---|---|
+| `MONGO_URI` | Cadena de MongoDB Atlas (`mongodb+srv://…`) | Render → *Environment* → *Add Environment Variable* |
+| `DB_NAME` | Nombre de la base (`registros`) | ídem |
+| `JWT_SECRET` | Clave que firma los tokens; **distinta** a la de desarrollo, larga y aleatoria | ídem (genérala con `python -c "import secrets;print(secrets.token_urlsafe(48))"`) |
+
+Pasos en Render: *New → Web Service* (repo de la API) → *Environment* → agrega las tres variables → *Deploy*. En GitHub Actions (APK) el equivalente son los *Secrets* del repositorio (*Settings → Secrets and variables → Actions*). Reglas: nunca pongas valores reales en el README, en commits ni en capturas; si una clave se filtró, **cámbiala** (borrar el commit no basta). Verificación: `GET /api/auth/me` sin token responde `401` y un login válido devuelve `access_token`; si falta `JWT_SECRET` el login responde `503`.
+
 ## 7. Modelo de predicción J48
 
 ### Qué es y por qué
