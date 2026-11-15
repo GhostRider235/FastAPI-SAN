@@ -2,10 +2,21 @@ from datetime import datetime
 
 from fastapi import HTTPException
 
-from app.models import donacion_model, fundacion_model, proyecto_model, voluntario_model
+from app.models import (
+    donacion_model,
+    fundacion_model,
+    proyecto_model,
+    usuario_model,
+    voluntario_model,
+)
 from app.models.comun import numero
 from app.views import fundacion_view
 from app.views.admin_view import estados_view
+
+# Estados en los que un voluntario cuenta dentro de `cantidadVoluntarios` de la fundación.
+CONTADOS = {"ACTIVO", "PAUSADO", "COMPLETADO"}
+# Orden de la lista: primero las solicitudes por resolver.
+ORDEN = {"PENDIENTE": 0, "ACTIVO": 1, "PAUSADO": 2, "COMPLETADO": 3, "RECHAZADO": 4}
 
 
 def _fundacion(fundacion_id):
@@ -44,3 +55,47 @@ def proyectos(fundacion_id):
         fundacion_view.proyecto_view(p, _avance(p))
         for p in proyecto_model.por_fundacion(fundacion_id)
     ]
+
+
+def _vistas(docs):
+    """Convierte participaciones en filas legibles (nombre, correo, proyecto, estado)."""
+    usuarios = usuario_model.por_ids([d["usuarioId"] for d in docs if d.get("usuarioId")])
+    proyectos_ = proyecto_model.por_ids([d["proyectoId"] for d in docs if d.get("proyectoId")])
+    return [
+        fundacion_view.voluntario_view(
+            d,
+            usuarios.get(d.get("usuarioId")),
+            proyectos_.get(d.get("proyectoId")),
+            voluntario_model.normalizar_estado(d.get("estado")),
+        )
+        for d in docs
+    ]
+
+
+def voluntarios(fundacion_id):
+    """Todas las participaciones de voluntarios de la fundación (pendientes primero)."""
+    _fundacion(fundacion_id)
+    lista = _vistas(voluntario_model.de_fundacion(fundacion_id))
+    return sorted(lista, key=lambda v: (ORDEN.get(v["estado"], 9), (v["nombre"] or "").lower()))
+
+
+def cambiar_estado_voluntario(fundacion_id, voluntario_id, nuevo):
+    """Acepta (ACTIVO) o rechaza (RECHAZADO) a un voluntario de esta fundación.
+
+    Repetir la misma acción no cambia nada (es idempotente: un doble toque no
+    suma dos veces). Al pasar a un estado "contado" sube `cantidadVoluntarios`
+    y al salir de él baja, igual que hace el backend Spring Boot al aprobar.
+    """
+    _fundacion(fundacion_id)
+    doc = voluntario_model.buscar(voluntario_id)
+    # Un voluntario de otra fundación se trata como inexistente (no se revela que existe).
+    if doc is None or str(doc.get("fundacionId")) != fundacion_id:
+        raise HTTPException(status_code=404, detail="Voluntario no encontrado")
+    actual = voluntario_model.normalizar_estado(doc.get("estado"))
+    if actual != nuevo:
+        voluntario_model.cambiar_estado(voluntario_id, nuevo)
+        delta = (nuevo in CONTADOS) - (actual in CONTADOS)
+        if delta:
+            fundacion_model.sumar_voluntarios(fundacion_id, delta)
+        doc = voluntario_model.buscar(voluntario_id)
+    return _vistas([doc])[0]

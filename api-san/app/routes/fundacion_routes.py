@@ -19,3 +19,9 @@ def voluntarios_por_estado(id: str):
 @router.get("/{id}/proyectos")
 def proyectos(id: str):
     return controller.proyectos(id)
+
+
+@router.get("/{id}/voluntarios")
+def voluntarios(id: str):
+    """Lista de voluntarios de la fundación (pendientes primero)."""
+    return controller.voluntarios(id)

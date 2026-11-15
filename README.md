@@ -174,7 +174,7 @@ Detalle en la [sección 8](#8-seguridad-jwt-roles-registro-y-login).
 
 ### Paso 11 — Verificación
 
-Se ejecutó la suite completa (**41 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
+Se ejecutó la suite completa (**66 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
 
 ## 5. Arquitectura y cómo viaja una petición
 
@@ -306,6 +306,20 @@ Todos exigen `Authorization: Bearer <token>` salvo `GET /` y los de `/api/auth/r
 | `422` | Parámetro o cuerpo inválido |
 | `429` | Demasiados intentos de login fallidos |
 | `503` | Sin conexión a Mongo, o falta `JWT_SECRET` |
+
+### Voluntarios de la fundación (lista, aceptar y rechazar)
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| GET | `/api/dashboard/fundacion/{id}/voluntarios` | ADMIN o la FUNDACION dueña | Lista `{id, usuarioId, nombre, email, telefono, proyecto, estado, fecha}`, pendientes primero |
+| PUT | `/api/fundacion/{id}/voluntarios/{vid}/aceptar` | ADMIN o la FUNDACION dueña | Estado `ACTIVO` (idempotente) |
+| PUT | `/api/fundacion/{id}/voluntarios/{vid}/rechazar` | ADMIN o la FUNDACION dueña | Estado `RECHAZADO` (idempotente) |
+
+Los estados se aceptan en varios formatos (`Aprobado`, `activo`…) y se normalizan a `PENDIENTE | ACTIVO | PAUSADO | COMPLETADO | RECHAZADO`. `cantidadVoluntarios` de la fundación sube/baja al entrar o salir de `ACTIVO/PAUSADO/COMPLETADO`.
+
+### Normalizar la base (`scripts/normalizar_registros.py`)
+
+`python -m scripts.normalizar_registros --db registros` muestra el plan; con `--aplicar` escribe (deja un respaldo `registros_respaldo_<fecha>`); `--restaurar <respaldo>` vuelve atrás. Convierte los datos de prueba al formato Spring (camelCase, ObjectId, fechas, estados en mayúsculas), fusiona usuarios duplicados y es idempotente. Los usuarios Spring no se modifican.
 
 ## 7. Modelo de predicción J48
 
@@ -477,7 +491,28 @@ El `sub` del token es el `_id` del usuario, por eso `/api/dashboard/voluntario/{
 - **Login que no filtra información**: correo inexistente y contraseña incorrecta dan el mismo `401` y mensaje; si el correo no existe se verifica contra un hash falso para que el tiempo de respuesta sea parecido.
 - **Fuerza bruta**: tras 5 fallos del mismo correo desde la misma IP responde `429` durante 15 minutos, incluso con la contraseña correcta. El contador está en memoria (se reinicia con el servidor y no se comparte entre workers).
 - **Correo único**: se comprueba antes de insertar y hay un índice único parcial en Mongo (solo documentos con `email`, para no chocar con usuarios de Spring que no lo tengan).
-- Los usuarios de Spring **sin `passwordHash` no pueden entrar** por este login.
+- Los usuarios de Spring con contraseña **BCrypt** sí entran (ver el apartado siguiente); los que no guardan una contraseña en un formato que se pueda verificar **no pueden entrar**.
+
+### Cuentas del backend Spring Boot (BCrypt)
+
+El login acepta también las cuentas que creó el backend Spring Boot, que guardan la contraseña cifrada con **BCrypt de Java** (`$2a$10$...`, 60 caracteres) en el campo `contrasena`. La verificación se hace con la biblioteca `bcrypt` (`bcrypt==5.0.0`, ya en `requirements.txt`).
+
+| Dónde se busca el correo | Cómo se comprueba la clave | Rol del token |
+|---|---|---|
+| Colección `usuarios`, campo `email` | `passwordHash` (scrypt) si existe; si no, `contrasena` en formato BCrypt | `USER` → `VOLUNTARIO`, `ADMIN` → `ADMIN`; un rol ausente o desconocido es `VOLUNTARIO` (**nunca** administrador) |
+| Si no está en `usuarios`: colección `fundaciones`, campo `correo` | `contrasena` en BCrypt | `FUNDACION`, con `fundacionId` = el `_id` de la fundación. **Solo si su `estado` es `APROBADA`** (si no, `403`, y únicamente después de acertar la contraseña) |
+
+Decisiones de seguridad:
+
+- **No se modifica la base de Spring.** Al iniciar sesión no se agrega ningún `passwordHash` ni se cambia `contrasena`: Spring sigue siendo la fuente de verdad, así un cambio de contraseña allá se respeta aquí. Si un documento tiene ambos campos, manda `passwordHash` (las cuentas de esta API).
+- **Texto plano rechazado.** Si `contrasena` no empieza por `$2a$`, `$2b$` o `$2y$` (por ejemplo, los datos generados con claves sin cifrar), la cuenta no puede entrar. Es a propósito.
+- **Correo sin distinguir mayúsculas** (`Laura@Demo.San` = `laura@demo.san`) y sin espacios sobrantes.
+- **72 bytes:** BCrypt solo usa los primeros 72 bytes de la clave (igual que Java); se recortan antes de verificar porque la biblioteca de Python rechazaría las más largas.
+- Mismo `401` y mismo mensaje para "correo inexistente" y "clave incorrecta"; el bloqueo por intentos fallidos aplica igual.
+- Los roles de Spring (`USER`) se normalizan para que el token siempre traiga `VOLUNTARIO`, `ADMIN` o `FUNDACION`.
+- `GET /api/auth/me` también responde para una fundación (busca primero en `usuarios` y después en `fundaciones`).
+
+Verificado con hashes BCrypt generados en formato `$2a$` y con un documento real de la base `registros` (la biblioteca acepta el formato sin errores).
 
 ### Archivos de seguridad
 
@@ -497,14 +532,14 @@ cd api-san
 pytest
 ```
 
-**41 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**66 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
 | `tests/test_api.py` | 4 | Los 11 endpoints de dashboards con datos de ejemplo |
 | `tests/test_modelo_j48.py` | 9 | J48 igual al árbol de Weka en `weather.numeric`, validación cruzada, predictor |
 | `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
-| `tests/test_auth.py` | 12 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos |
+| `tests/test_auth.py` | 23 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos y **cuentas de Spring Boot** (BCrypt) |
 
 `tests/conftest.py` parchea `MongoClient` con `mongomock`, fija un `JWT_SECRET` de pruebas y entrega un cliente con token `ADMIN` (`client`) y otro sin token (`anonimo`).
 
@@ -546,7 +581,7 @@ Aparece automáticamente en `/docs` y hereda la seguridad del router (`ADMIN`). 
 
 ## 12. Pendientes y limitaciones
 
-- **Alinear con Spring Boot**: confirmar secreto, algoritmo y nombres de claims/roles que emite. Si usa RS256, hay que poner la clave pública en `JWT_SECRET` y `JWT_ALGORITHM=RS256`. Si Spring ya maneja usuarios con otro formato de contraseña, conviene un único sistema de login.
+- **Alinear con Spring Boot**: confirmar secreto, algoritmo y nombres de claims/roles que emite. Si usa RS256, hay que poner la clave pública en `JWT_SECRET` y `JWT_ALGORITHM=RS256`. Las cuentas de Spring con BCrypt ya pueden entrar por este login; los usuarios con contraseña en texto plano (datos generados) no.
 - **Producción**: usar **HTTPS**, restringir **CORS** (hoy no hay configurado) y mover el contador de intentos de login a Redis si hay varios workers.
 - **Sin** recuperación de contraseña, verificación de correo, refresh tokens ni revocación de tokens (se acorta `JWT_EXPIRA_MINUTOS` o se rota `JWT_SECRET`).
 - La colección `horas` hay que crearla; mientras no exista, las horas valen 0.

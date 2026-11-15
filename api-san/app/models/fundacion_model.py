@@ -1,3 +1,5 @@
+import re
+
 from app.config.database import fundaciones
 from app.models.comun import nombres, numero, por_id
 
@@ -6,6 +8,18 @@ ESTADOS = ["APROBADA", "PENDIENTE", "RECHAZADA"]
 
 def buscar(fundacion_id):
     return por_id(fundaciones, fundacion_id)
+
+
+def buscar_por_correo(correo):
+    """Las fundaciones del backend Spring Boot inician sesión con su `correo`."""
+    return fundaciones.find_one({"correo": {"$regex": f"^{re.escape(correo.strip())}$", "$options": "i"}})
+
+
+def sumar_voluntarios(fundacion_id, delta):
+    """Ajusta `cantidadVoluntarios` (como hace Spring al aprobar a un voluntario)."""
+    fundacion = buscar(fundacion_id)
+    actual = int(numero(fundacion.get("cantidadVoluntarios")))
+    fundaciones.update_one({"_id": fundacion["_id"]}, {"$set": {"cantidadVoluntarios": max(0, actual + delta)}})
 
 
 def nombres_por_id(ids):
