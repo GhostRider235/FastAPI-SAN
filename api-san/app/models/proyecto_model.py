@@ -1,5 +1,5 @@
 from app.config.database import proyectos
-from app.models.comun import clave
+from app.models.comun import clave, por_id
 
 # El backend Spring Boot guarda ACTIVO; la guía de dashboards habla de EN_CURSO.
 ESTADOS_ACTIVOS = ["EN_CURSO", "ACTIVO"]
@@ -23,3 +23,6 @@ def por_ids(ids):
 
 def eliminar_de_fundacion(fundacion_id):
     return proyectos.delete_many({"fundacionId": fundacion_id}).deleted_count
+
+def buscar(proyecto_id):
+    return por_id(proyectos, proyecto_id)

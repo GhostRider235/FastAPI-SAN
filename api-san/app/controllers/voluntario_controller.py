@@ -59,6 +59,8 @@ def proyectos(usuario_id):
             proyectos[p["proyectoId"]]["nombre"],
             fundaciones.get(p["fundacionId"]),
             p.get("rol", "Voluntario"),
+            p["proyectoId"],
+            voluntario_model.normalizar_estado(p.get("estado")),
         )
         for p in participaciones
         if p["proyectoId"] in proyectos

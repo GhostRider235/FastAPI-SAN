@@ -24,12 +24,14 @@ Solo lectura. Docs en `/docs` y `/redoc`. Sin autenticación ([[Pendientes]]).
 |---|---|
 | `/resumen` | horas, proyectos activos, donaciones, fundaciones apoyadas (donó o participa), `estado` (ACTIVO > PAUSADO > COMPLETADO > SIN_ACTIVIDAD) |
 | `/horas-por-mes?meses=6` | horas por mes |
-| `/proyectos` | proyecto, fundación, rol (default "Voluntario") |
+| `/proyectos` | `id`, proyecto, fundación, rol (default "Voluntario") y `estado` de la participación |
 | `/donaciones-recientes?limit=5` | fecha, monto, fundación |
 
 ## Catálogo de proyectos — `/api/proyectos` (cualquier usuario autenticado)
 | Ruta | Cálculo |
 |---|---|
+| `POST /api/proyectos/{id}/asociarse` | el voluntario del token pide unirse: participación `PENDIENTE` (409 si ya está, 400 si el proyecto terminó, 403 si no es voluntario) |
+| `DELETE /api/proyectos/{id}/asociarse` | deja el proyecto o cancela la solicitud; baja `cantidadVoluntarios` si contaba (404 si no estaba) |
 | `GET /api/proyectos` | **todos** los proyectos de **todas** las fundaciones, ordenados por `nombre`: `nombre`, `fundacion` (nombre de la fundación o `null`), `estado`, `avance` (mismo % por fechas que Mi Fundación; 0 si faltan fechas) |
 
 Lo usa la pestaña *Proyectos → Todos* de la app móvil. Código: `routes/proyecto_routes.py` → `controllers/proyecto_controller.py` → `models/proyecto_model.todos()` → `views/proyecto_view.py`. Se agregó porque un voluntario no puede leer `/dashboard/fundacion/{id}/proyectos` (403) y antes no había forma de listar todos. Prueba: `test_catalogo_de_proyectos`.
@@ -53,3 +55,6 @@ Código: `routes/admin_gestion_routes.py` → `controllers/admin_gestion_control
 - `GET /modelo`: algoritmo, tamaño, métricas. Ver [[Modelo J48]].
 
 Códigos: 404 no existe, 422 parámetro inválido, 503 sin Mongo.
+
+> [!info] Catálogo con `miEstado`
+> `GET /api/proyectos` ahora devuelve `id` y `miEstado` (estado del usuario en cada proyecto, `null` si no participa). Asociarse crea la participación en `voluntarios` con `estado: PENDIENTE`; la fundación decide en *Voluntarios* (aceptar/rechazar). Código: `controllers/proyecto_controller.py` (`asociarse`, `desasociarse`).

@@ -105,10 +105,12 @@ def test_mi_actividad(client):
     horas = client.get(f"{base}/horas-por-mes").json()
     assert len(horas) == 6
     assert horas[-1] == {"mes": MES, "horas": 14}
-    assert client.get(f"{base}/proyectos").json() == [
-        {"nombre": "Biblioteca", "fundacion": "Manos Unidas", "rol": "Voluntario"},
-        {"nombre": "Taller", "fundacion": "Manos Unidas", "rol": "Voluntario"},
+    mios = client.get(f"{base}/proyectos").json()
+    assert [(p["nombre"], p["fundacion"], p["rol"], p["estado"]) for p in mios] == [
+        ("Biblioteca", "Manos Unidas", "Voluntario", "ACTIVO"),
+        ("Taller", "Manos Unidas", "Voluntario", "COMPLETADO"),
     ]
+    assert all(p["id"] for p in mios)
     assert client.get(f"{base}/donaciones-recientes?limit=1").json() == [
         {"fecha": HOY.strftime("%Y-%m-%d"), "monto": 50000, "fundacion": "Raíces Verdes"}
     ]
@@ -116,10 +118,12 @@ def test_mi_actividad(client):
 
 def test_catalogo_de_proyectos(client, anonimo):
     sembrar()
-    assert client.get("/api/proyectos").json() == [
-        {"nombre": "Biblioteca", "fundacion": "Manos Unidas", "estado": "EN_CURSO", "avance": 50},
-        {"nombre": "Taller", "fundacion": "Manos Unidas", "estado": "PLANIFICACION", "avance": 0},
+    catalogo = client.get("/api/proyectos").json()
+    assert [(p["nombre"], p["fundacion"], p["estado"], p["avance"], p["miEstado"]) for p in catalogo] == [
+        ("Biblioteca", "Manos Unidas", "EN_CURSO", 50, None),
+        ("Taller", "Manos Unidas", "PLANIFICACION", 0, None),
     ]
+    assert all(p["id"] for p in catalogo)
     # Un voluntario (sin ser admin ni dueño de la fundación) también puede verlo.
     voluntario = {"Authorization": f"Bearer {token('VOLUNTARIO', 'ana-1')}"}
     assert client.get("/api/proyectos", headers=voluntario).status_code == 200

@@ -67,3 +67,14 @@ def eliminar_de_usuario(usuario_id):
 
 def eliminar_de_fundacion(fundacion_id):
     return voluntarios.delete_many({"fundacionId": fundacion_id}).deleted_count
+
+def participacion(usuario_id, proyecto_id):
+    return voluntarios.find_one({"usuarioId": usuario_id, "proyectoId": proyecto_id})
+
+
+def crear(documento):
+    return voluntarios.insert_one(documento).inserted_id
+
+
+def eliminar(voluntario_id):
+    voluntarios.delete_one({"_id": clave(voluntario_id)})

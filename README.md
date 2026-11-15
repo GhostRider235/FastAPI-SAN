@@ -174,7 +174,7 @@ Detalle en la [sección 8](#8-seguridad-jwt-roles-registro-y-login).
 
 ### Paso 11 — Verificación
 
-Se ejecutó la suite completa (**77 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
+Se ejecutó la suite completa (**83 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
 
 ## 5. Arquitectura y cómo viaja una petición
 
@@ -285,14 +285,16 @@ Todos exigen `Authorization: Bearer <token>` salvo `GET /` y los de `/api/auth/r
 |---|---|
 | `GET /resumen` | `horasVoluntariado`: suma de horas · `proyectosActivos`: participaciones `ACTIVO` · `donacionesRealizadas`: conteo · `fundacionesApoyadas`: fundaciones distintas donde donó o participa · `estado`: `ACTIVO` si tiene alguna participación activa; si no, `PAUSADO`, `COMPLETADO` o `SIN_ACTIVIDAD` |
 | `GET /horas-por-mes?meses=6` | Suma de horas por mes; meses sin registro salen con `0` |
-| `GET /proyectos` | Nombre del proyecto, de la fundación y rol (por defecto `Voluntario`) |
+| `GET /proyectos` | `id` del proyecto, nombre del proyecto, de la fundación, rol (por defecto `Voluntario`) y `estado` de la participación (`PENDIENTE`, `ACTIVO`, `PAUSADO`, `COMPLETADO` o `RECHAZADO`) |
 | `GET /donaciones-recientes?limit=5` | Últimas donaciones con fecha, monto y nombre de la fundación |
 
 ### Catálogo de proyectos — `/api/proyectos` (cualquier usuario autenticado)
 
 | Endpoint | Cálculo |
 |---|---|
-| `GET /api/proyectos` | **Todos** los proyectos de **todas** las fundaciones, ordenados por nombre: `nombre`, `fundacion` (nombre de la fundación, o `null` si no se encuentra), `estado` y `avance` (mismo cálculo por fechas que en Mi Fundación). Es lo que usa la pestaña *Proyectos → Todos* de la app móvil. |
+| `GET /api/proyectos` | **Todos** los proyectos de **todas** las fundaciones, ordenados por `nombre`: `id`, `nombre`, `fundacion` (nombre de la fundación, o `null` si no se encuentra), `estado`, `avance` (mismo cálculo por fechas que en Mi Fundación) y `miEstado` (el estado del usuario del token en ese proyecto: `PENDIENTE`, `ACTIVO`... o `null` si no está asociado). Es lo que usa la pestaña *Proyectos → Todos* de la app móvil. |
+| `POST /api/proyectos/{id}/asociarse` | El voluntario del token **pide unirse** al proyecto: se crea su participación en estado `PENDIENTE` (la fundación la acepta o rechaza desde *Voluntarios*). `201`. `409` si ya está asociado, `400` si el proyecto ya terminó, `403` si no es voluntario, `404` si el proyecto no existe. Una solicitud `RECHAZADO` se puede pedir de nuevo. |
+| `DELETE /api/proyectos/{id}/asociarse` | El voluntario **deja el proyecto** (o cancela su solicitud): se borra su participación y, si contaba como voluntario de la fundación, se descuenta de `cantidadVoluntarios`. `404` si no estaba asociado. |
 
 ### Gestión de la plataforma — `/api/admin` (solo `ADMIN`)
 
@@ -571,11 +573,12 @@ cd api-san
 pytest
 ```
 
-**77 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**83 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
 | `tests/test_api.py` | 5 | Los 11 endpoints de dashboards con datos de ejemplo y el catálogo `/api/proyectos` |
+| `tests/test_asociarse.py` | 6 | Asociarse y desasociarse de un proyecto: solicitud pendiente, rechazo y reintento, contador de la fundación, validaciones y permisos |
 | `tests/test_admin_gestion.py` | 10 | Gestión del admin: listar y eliminar usuarios y fundaciones, detalle de proyectos, permisos (403) y no poder borrarse a sí mismo |
 | `tests/test_modelo_j48.py` | 9 | J48 igual al árbol de Weka en `weather.numeric`, validación cruzada, predictor |
 | `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
