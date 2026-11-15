@@ -4,7 +4,7 @@ from fastapi import HTTPException
 
 from app.controllers.auth_controller import _rol
 from app.controllers.fundacion_controller import _avance
-from app.models import fundacion_model, proyecto_model, usuario_model, voluntario_model
+from app.models import fundacion_model, proyecto_model, recarga_model, usuario_model, voluntario_model
 from app.models.comun import numero
 from app.views import admin_gestion_view as vista
 
@@ -83,3 +83,31 @@ def proyectos():
         )
         for p in lista
     ]
+
+
+def cambiar_estado_fundacion(fundacion_id, estado):
+    """Aprueba, rechaza o deja pendiente a una fundación (solo APROBADA puede iniciar sesión)."""
+    if fundacion_model.buscar(fundacion_id) is None:
+        raise HTTPException(status_code=404, detail="Fundación no encontrada")
+    fundacion_model.cambiar_estado(fundacion_id, estado)
+    return vista.estado_view(fundacion_id, estado)
+
+
+# Orden de la lista de recargas: primero las que esperan decisión.
+_ORDEN_RECARGA = {"PENDIENTE": 0, "APROBADA": 1, "RECHAZADA": 2}
+
+
+def recargas():
+    """Todas las recargas con el usuario que las hizo (pendientes primero, luego las más nuevas)."""
+    docs = recarga_model.todas()
+    usuarios = usuario_model.por_ids([d["usuarioId"] for d in docs if d.get("usuarioId")])
+    lista = [vista.recarga_view(d, usuarios.get(d.get("usuarioId")), numero(d.get("monto"))) for d in docs]
+    return sorted(lista, key=lambda r: _ORDEN_RECARGA.get(r["estado"], 9))
+
+
+def cambiar_estado_recarga(recarga_id, estado):
+    """Aprueba, rechaza o deja pendiente una recarga. No modifica el saldo del usuario."""
+    if recarga_model.buscar(recarga_id) is None:
+        raise HTTPException(status_code=404, detail="Recarga no encontrada")
+    recarga_model.cambiar_estado(recarga_id, estado)
+    return vista.estado_view(recarga_id, estado)

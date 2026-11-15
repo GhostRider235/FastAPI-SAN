@@ -41,3 +41,7 @@ def todas():
 
 def eliminar(fundacion_id):
     fundaciones.delete_one({"_id": clave(fundacion_id)})
+
+
+def cambiar_estado(fundacion_id, estado):
+    fundaciones.update_one({"_id": clave(fundacion_id)}, {"$set": {"estado": estado}})

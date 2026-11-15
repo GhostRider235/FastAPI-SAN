@@ -41,6 +41,9 @@ Lo usa la pestaña *Proyectos → Todos* de la app móvil. Código: `routes/proy
 | `DELETE /usuarios/{id}` | borra usuario + sus participaciones; baja `cantidadVoluntarios`; 400 si es uno mismo |
 | `GET /fundaciones` | fundaciones con lista de `proyectos` |
 | `DELETE /fundaciones/{id}` | borra fundación + proyectos + participaciones; **conserva donaciones** |
+| `PUT /fundaciones/{id}/estado` | `{estado: APROBADA/RECHAZADA/PENDIENTE}`; solo APROBADA puede iniciar sesión |
+| `GET /recargas` | recargas con usuario, monto, fecha, estado; pendientes primero |
+| `PUT /recargas/{id}/estado` | `{estado: APROBADA/RECHAZADA/PENDIENTE}`; **no toca el saldo** del usuario |
 | `GET /proyectos` | proyectos con descripción, fechas, avance, donaciones y nº de voluntarios |
 
 Código: `routes/admin_gestion_routes.py` → `controllers/admin_gestion_controller.py` → modelos (`listar`, `todas`, `eliminar*`) → `views/admin_gestion_view.py`. Pruebas: `tests/test_admin_gestion.py` (7). Las usa el menú del administrador de la app móvil.

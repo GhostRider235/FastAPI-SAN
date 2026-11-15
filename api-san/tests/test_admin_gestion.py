@@ -2,7 +2,7 @@ from bson import ObjectId
 
 from app.config import database as db
 from tests.conftest import token
-from tests.test_api import sembrar
+from tests.test_api import HOY, sembrar
 
 
 def _como(rol, sub="u-1"):
@@ -77,3 +77,42 @@ def test_listar_proyectos_con_detalle(client):
     assert biblioteca["voluntarios"] == 2
     assert biblioteca["fechaInicio"] and biblioteca["fechaFin"]
     assert proyectos["Taller"]["voluntarios"] == 1
+
+
+def test_cambiar_estado_de_fundacion(client):
+    manos, _ = sembrar()
+    for estado in ("RECHAZADA", "PENDIENTE", "APROBADA"):
+        r = client.put(f"/api/admin/fundaciones/{manos}/estado", json={"estado": estado})
+        assert r.json() == {"id": manos, "estado": estado}
+        assert db.fundaciones.find_one({"_id": ObjectId(manos)})["estado"] == estado
+    assert client.put(f"/api/admin/fundaciones/{manos}/estado", json={"estado": "OTRO"}).status_code == 422
+    assert client.put(f"/api/admin/fundaciones/{ObjectId()}/estado", json={"estado": "APROBADA"}).status_code == 404
+    assert client.put(f"/api/admin/fundaciones/{manos}/estado", json={"estado": "APROBADA"},
+                      headers=_como("FUNDACION", manos)).status_code == 403
+
+
+def test_listar_recargas_con_usuario(client):
+    _, ana = sembrar()
+    db.recargas.insert_many([
+        {"usuarioId": ana, "monto": "1000000", "descripcion": "para donar", "fecha": HOY, "estado": "APROBADA",
+         "comprobantePdf": "a.pdf"},
+        {"usuarioId": ana, "monto": "50000", "descripcion": "", "fecha": HOY, "estado": "PENDIENTE"},
+    ])
+    datos = client.get("/api/admin/recargas").json()
+    assert [r["estado"] for r in datos] == ["PENDIENTE", "APROBADA"]  # pendientes primero
+    assert datos[0]["usuario"] == "Ana" and datos[0]["monto"] == 50000
+    assert datos[0]["descripcion"] is None and datos[0]["comprobante"] is False
+    assert datos[1]["monto"] == 1000000 and datos[1]["comprobante"] is True
+
+
+def test_cambiar_estado_de_recarga(client):
+    _, ana = sembrar()
+    rid = db.recargas.insert_one({"usuarioId": ana, "monto": "1000", "estado": "PENDIENTE"}).inserted_id
+    for estado in ("APROBADA", "RECHAZADA", "PENDIENTE"):
+        r = client.put(f"/api/admin/recargas/{rid}/estado", json={"estado": estado})
+        assert r.json() == {"id": str(rid), "estado": estado}
+        assert db.recargas.find_one({"_id": rid})["estado"] == estado
+    assert db.usuarios.find_one({"_id": ObjectId(ana)}).get("saldo") is None  # no toca el saldo
+    assert client.put(f"/api/admin/recargas/{rid}/estado", json={"estado": "X"}).status_code == 422
+    assert client.put(f"/api/admin/recargas/{ObjectId()}/estado", json={"estado": "APROBADA"}).status_code == 404
+    assert client.get("/api/admin/recargas", headers=_como("VOLUNTARIO")).status_code == 403

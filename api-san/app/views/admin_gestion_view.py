@@ -61,3 +61,22 @@ def proyecto_detalle_view(proyecto, fundacion, avance, voluntarios):
 
 def eliminado_view(**contadores):
     return {"eliminado": True, **contadores}
+
+
+def estado_view(fundacion_id, estado):
+    return {"id": str(fundacion_id), "estado": estado}
+
+
+def recarga_view(recarga, usuario, monto):
+    usuario = usuario or {}
+    return {
+        "id": str(recarga["_id"]),
+        "usuarioId": recarga.get("usuarioId"),
+        "usuario": usuario.get("nombre"),
+        "email": usuario.get("email"),
+        "monto": monto,
+        "descripcion": recarga.get("descripcion") or None,
+        "fecha": _fecha(recarga.get("fecha")),
+        "estado": str(recarga.get("estado") or "PENDIENTE").upper(),
+        "comprobante": bool(recarga.get("comprobantePdf")),
+    }

@@ -1,4 +1,7 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 
 from app.controllers import admin_gestion_controller as controller
 from app.security import Usuario, requiere_admin
@@ -35,3 +38,25 @@ def eliminar_fundacion(id: str):
 def proyectos():
     """Todos los proyectos con su información completa."""
     return controller.proyectos()
+
+
+class CambioEstado(BaseModel):
+    estado: Literal["APROBADA", "RECHAZADA", "PENDIENTE"]
+
+
+@router.put("/fundaciones/{id}/estado")
+def cambiar_estado_fundacion(id: str, cambio: CambioEstado):
+    """Cambia el estado de la fundación (solo una APROBADA puede iniciar sesión)."""
+    return controller.cambiar_estado_fundacion(id, cambio.estado)
+
+
+@router.get("/recargas")
+def recargas():
+    """Recargas de saldo con el usuario que las hizo (pendientes primero)."""
+    return controller.recargas()
+
+
+@router.put("/recargas/{id}/estado")
+def cambiar_estado_recarga(id: str, cambio: CambioEstado):
+    """Aprueba, rechaza o deja pendiente una recarga."""
+    return controller.cambiar_estado_recarga(id, cambio.estado)

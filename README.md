@@ -174,7 +174,7 @@ Detalle en la [sección 8](#8-seguridad-jwt-roles-registro-y-login).
 
 ### Paso 11 — Verificación
 
-Se ejecutó la suite completa (**74 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
+Se ejecutó la suite completa (**77 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
 
 ## 5. Arquitectura y cómo viaja una petición
 
@@ -302,6 +302,9 @@ Todos exigen `Authorization: Bearer <token>` salvo `GET /` y los de `/api/auth/r
 | `DELETE /usuarios/{id}` | Elimina al usuario y sus participaciones como voluntario (y descuenta `cantidadVoluntarios` de las fundaciones donde contaba). `400` si intentas eliminar tu propia cuenta, `404` si no existe. |
 | `GET /fundaciones` | Todas las fundaciones (`id`, `nombre`, `correo`, `ubicacion`, `estado`, `fondos`, `cantidadVoluntarios`) y su lista de `proyectos` (`id`, `nombre`, `estado`, `avance`). |
 | `DELETE /fundaciones/{id}` | Elimina la fundación, **sus proyectos** y las participaciones de voluntarios en ellos. Las **donaciones se conservan** (historial de dinero). `404` si no existe. |
+| `PUT /fundaciones/{id}/estado` | Cambia el estado de la fundación: `{"estado": "APROBADA" o "RECHAZADA" o "PENDIENTE"}`. `422` si es otro valor, `404` si no existe. Solo una fundación `APROBADA` puede iniciar sesión. |
+| `GET /recargas` | Recargas de saldo con el usuario que las hizo (`usuario`, `email`), `monto`, `descripcion`, `fecha`, `estado` y `comprobante` (si tiene PDF). Pendientes primero, luego las más nuevas. |
+| `PUT /recargas/{id}/estado` | Cambia el estado de la recarga: `{"estado": "APROBADA" o "RECHAZADA" o "PENDIENTE"}`. `422` si es otro valor, `404` si no existe. **No modifica el saldo del usuario.** |
 | `GET /proyectos` | Todos los proyectos con su información completa: `descripcion`, `estado`, `fundacion`, `fechaInicio`, `fechaFin`, `avance`, `recibirDonaciones` y `voluntarios` (participaciones que cuentan). |
 
 Las eliminaciones son **definitivas**. Lo usan las pantallas *Usuarios y voluntarios*, *Fundaciones* y *Proyectos* del menú del administrador de la app móvil.
@@ -568,12 +571,12 @@ cd api-san
 pytest
 ```
 
-**74 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**77 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
 | `tests/test_api.py` | 5 | Los 11 endpoints de dashboards con datos de ejemplo y el catálogo `/api/proyectos` |
-| `tests/test_admin_gestion.py` | 7 | Gestión del admin: listar y eliminar usuarios y fundaciones, detalle de proyectos, permisos (403) y no poder borrarse a sí mismo |
+| `tests/test_admin_gestion.py` | 10 | Gestión del admin: listar y eliminar usuarios y fundaciones, detalle de proyectos, permisos (403) y no poder borrarse a sí mismo |
 | `tests/test_modelo_j48.py` | 9 | J48 igual al árbol de Weka en `weather.numeric`, validación cruzada, predictor |
 | `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
 | `tests/test_auth.py` | 23 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos y **cuentas de Spring Boot** (BCrypt) |
