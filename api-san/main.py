@@ -7,6 +7,7 @@ from app.routes.auth_routes import router as auth_router
 from app.routes.fundacion_routes import router as fundacion_router
 from app.routes.gestion_fundacion_routes import router as gestion_fundacion_router
 from app.routes.prediccion_routes import router as prediccion_router
+from app.routes.proyecto_routes import router as proyecto_router
 from app.routes.voluntario_routes import router as voluntario_router
 
 app = FastAPI(title="API SAN - Social Action Network")
@@ -17,6 +18,7 @@ app.include_router(fundacion_router)
 app.include_router(gestion_fundacion_router)
 app.include_router(voluntario_router)
 app.include_router(prediccion_router)
+app.include_router(proyecto_router)
 
 
 @app.exception_handler(ConnectionFailure)

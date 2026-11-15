@@ -174,7 +174,7 @@ Detalle en la [sección 8](#8-seguridad-jwt-roles-registro-y-login).
 
 ### Paso 11 — Verificación
 
-Se ejecutó la suite completa (**66 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
+Se ejecutó la suite completa (**67 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
 
 ## 5. Arquitectura y cómo viaja una petición
 
@@ -287,6 +287,12 @@ Todos exigen `Authorization: Bearer <token>` salvo `GET /` y los de `/api/auth/r
 | `GET /horas-por-mes?meses=6` | Suma de horas por mes; meses sin registro salen con `0` |
 | `GET /proyectos` | Nombre del proyecto, de la fundación y rol (por defecto `Voluntario`) |
 | `GET /donaciones-recientes?limit=5` | Últimas donaciones con fecha, monto y nombre de la fundación |
+
+### Catálogo de proyectos — `/api/proyectos` (cualquier usuario autenticado)
+
+| Endpoint | Cálculo |
+|---|---|
+| `GET /api/proyectos` | **Todos** los proyectos de **todas** las fundaciones, ordenados por nombre: `nombre`, `fundacion` (nombre de la fundación, o `null` si no se encuentra), `estado` y `avance` (mismo cálculo por fechas que en Mi Fundación). Es lo que usa la pestaña *Proyectos → Todos* de la app móvil. |
 
 ### Predicción — `/api/prediccion` (cualquier usuario autenticado; no usa MongoDB)
 
@@ -461,6 +467,7 @@ App móvil ──GET + "Authorization: Bearer <JWT>"──▶ API SAN (valida fi
 | `/api/dashboard/fundacion/{id}/*` | `ADMIN`, o rol `FUNDACION` cuyo claim `fundacionId` == `{id}` |
 | `/api/dashboard/voluntario/{id}/*` | `ADMIN`, o el usuario cuyo `sub` == `{id}` |
 | `/api/prediccion/*` | Cualquier usuario autenticado |
+| `GET /api/proyectos` | Cualquier usuario autenticado |
 
 La regla por `{id}` evita que un voluntario lea el dashboard de otro cambiando el id en la URL.
 
@@ -548,11 +555,11 @@ cd api-san
 pytest
 ```
 
-**66 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**67 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
-| `tests/test_api.py` | 4 | Los 11 endpoints de dashboards con datos de ejemplo |
+| `tests/test_api.py` | 5 | Los 11 endpoints de dashboards con datos de ejemplo y el catálogo `/api/proyectos` |
 | `tests/test_modelo_j48.py` | 9 | J48 igual al árbol de Weka en `weather.numeric`, validación cruzada, predictor |
 | `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
 | `tests/test_auth.py` | 23 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos y **cuentas de Spring Boot** (BCrypt) |

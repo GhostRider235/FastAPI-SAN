@@ -5,6 +5,10 @@ from app.models.comun import clave
 ESTADOS_ACTIVOS = ["EN_CURSO", "ACTIVO"]
 
 
+def todos():
+    return list(proyectos.find().sort("nombre", 1))
+
+
 def por_fundacion(fundacion_id):
     return list(proyectos.find({"fundacionId": fundacion_id}))
 
