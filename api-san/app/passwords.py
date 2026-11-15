@@ -1,7 +1,9 @@
-"""Hash de contraseñas con scrypt (biblioteca estándar, sin dependencias extra).
+"""Hash de contraseñas.
 
-Formato guardado: scrypt$N$r$p$sal_b64$hash_b64. Los parámetros viajan con el
-hash, así se pueden subir más adelante sin invalidar las contraseñas viejas.
+- Cuentas de esta API: scrypt (biblioteca estándar). Formato guardado:
+  scrypt$N$r$p$sal_b64$hash_b64. Los parámetros viajan con el hash, así se
+  pueden subir más adelante sin invalidar las contraseñas viejas.
+- Cuentas del backend Spring Boot: BCrypt (`$2a$10$...`), solo para **verificar**.
 """
 
 import base64
@@ -9,8 +11,11 @@ import hashlib
 import hmac
 import secrets
 
+import bcrypt
+
 N, R, P = 2**14, 8, 1
 LARGO = 32
+PREFIJOS_BCRYPT = ("$2a$", "$2b$", "$2y$")
 
 
 def _derivar(password, sal, n, r, p):
@@ -33,6 +38,36 @@ def verificar(password, guardado):
         return hmac.compare_digest(h, base64.b64decode(esperado))
     except (ValueError, AttributeError):
         return False
+
+
+def verificar_bcrypt(password, guardado):
+    """Verifica un hash BCrypt, como los que guarda Spring Boot (`$2a$10$...`).
+
+    BCrypt solo usa los primeros 72 bytes de la contraseña (igual que la
+    implementación de Java); se recorta aquí porque la biblioteca de Python
+    rechaza las más largas en vez de ignorar el resto.
+    """
+    try:
+        return bcrypt.checkpw(password.encode()[:72], guardado.encode())
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def verificar_cuenta(password, cuenta):
+    """Comprueba la contraseña de un documento de Mongo (usuario o fundación).
+
+    - `passwordHash` (scrypt): cuentas creadas por esta API. Tiene prioridad.
+    - `contrasena` con formato BCrypt: cuentas creadas por el backend Spring Boot.
+      Se verifica **sin modificar el documento**: Spring sigue siendo la fuente
+      de verdad, así un cambio de contraseña allá se respeta aquí.
+    - Cualquier otro formato (por ejemplo texto plano) se rechaza.
+    """
+    if cuenta.get("passwordHash"):
+        return verificar(password, cuenta["passwordHash"])
+    heredada = cuenta.get("contrasena")
+    if isinstance(heredada, str) and heredada.startswith(PREFIJOS_BCRYPT):
+        return verificar_bcrypt(password, heredada)
+    return False
 
 
 # Hash de relleno: se verifica contra él cuando el correo no existe, para que

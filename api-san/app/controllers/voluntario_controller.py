@@ -20,7 +20,7 @@ def _usuario(usuario_id):
 
 
 def _estado(participaciones):
-    estados = {p.get("estado") for p in participaciones}
+    estados = {voluntario_model.normalizar_estado(p.get("estado")) for p in participaciones}
     for estado in voluntario_model.ESTADOS:
         if estado in estados:
             return estado
@@ -30,8 +30,10 @@ def _estado(participaciones):
 def resumen(usuario_id):
     _usuario(usuario_id)
     participaciones = voluntario_model.por_usuario(usuario_id)
-    activos = {p["proyectoId"] for p in participaciones if p.get("estado") == "ACTIVO"}
-    apoyadas = {p["fundacionId"] for p in participaciones}
+    activos = {
+        p["proyectoId"] for p in participaciones if voluntario_model.normalizar_estado(p.get("estado")) == "ACTIVO"
+    }
+    apoyadas = {p["fundacionId"] for p in participaciones if p.get("fundacionId")}
     apoyadas.update(donacion_model.fundaciones_de_usuario(usuario_id))
     return voluntario_view.resumen_view(
         horas_model.total(usuario_id),

@@ -7,7 +7,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app import passwords
 from app.config import seguridad as cfg
-from app.models import usuario_model
+from app.models import fundacion_model, usuario_model
 from app.security import crear_token
 from app.views import auth_view
 
@@ -26,9 +26,42 @@ def limpiar_intentos():
     _fallos.clear()
 
 
+def _rol(cuenta):
+    """Normaliza el rol de un usuario.
+
+    El backend Spring Boot guarda `USER` y `ADMIN`; esta API usa `VOLUNTARIO`,
+    `ADMIN` y `FUNDACION`. Cualquier rol desconocido o ausente se trata como
+    VOLUNTARIO (el de menos privilegios), nunca como administrador.
+    """
+    rol = str(cuenta.get("rol") or "").upper().removeprefix("ROLE_")
+    if rol in ("ADMIN", "ADMINISTRADOR"):
+        return cfg.ROL_ADMIN
+    if rol == "FUNDACION":
+        return cfg.ROL_FUNDACION
+    return cfg.ROL_VOLUNTARIO
+
+
+def _fundacion_como_usuario(fundacion):
+    """Una fundación que inicia sesión se presenta como usuario con rol FUNDACION."""
+    return {
+        "_id": fundacion["_id"],
+        "nombre": fundacion.get("nombre"),
+        "email": fundacion.get("correo"),
+        "rol": cfg.ROL_FUNDACION,
+        "fundacionId": str(fundacion["_id"]),
+    }
+
+
 def _emitir(usuario):
-    token = crear_token(usuario["_id"], usuario["rol"], usuario.get("fundacionId"))
-    return auth_view.token_view(token, cfg.JWT_EXPIRA_MINUTOS, usuario)
+    rol = _rol(usuario)
+    token = crear_token(usuario["_id"], rol, usuario.get("fundacionId"))
+    return auth_view.token_view(token, cfg.JWT_EXPIRA_MINUTOS, {**usuario, "rol": rol})
+
+
+def _emitir_fundacion(fundacion):
+    como_usuario = _fundacion_como_usuario(fundacion)
+    token = crear_token(fundacion["_id"], cfg.ROL_FUNDACION, como_usuario["fundacionId"])
+    return auth_view.token_view(token, cfg.JWT_EXPIRA_MINUTOS, como_usuario)
 
 
 def registrar(datos):
@@ -52,23 +85,44 @@ def registrar(datos):
     return _emitir(usuario)
 
 
+def _buscar_cuenta(email):
+    """Busca el correo primero entre los usuarios y después entre las fundaciones
+    (las fundaciones del backend Spring Boot inician sesión con su `correo`)."""
+    usuario = usuario_model.buscar_por_email(email)
+    if usuario:
+        return usuario, "usuario"
+    fundacion = fundacion_model.buscar_por_correo(email)
+    if fundacion:
+        return fundacion, "fundacion"
+    return None, None
+
+
 def login(email, password, ip):
-    email = email.lower()
+    email = email.strip().lower()
     clave = (email, ip)
     if _bloqueado(clave):
         raise HTTPException(429, "Demasiados intentos fallidos. Intenta más tarde")
-    usuario = usuario_model.buscar_por_email(email)
-    hash_guardado = (usuario or {}).get("passwordHash") or passwords.HASH_FALSO
-    valida = passwords.verificar(password, hash_guardado)
-    if not usuario or not usuario.get("passwordHash") or not valida:
+    cuenta, tipo = _buscar_cuenta(email)
+    # Si el correo no existe se verifica contra un hash falso para que el tiempo
+    # de respuesta sea parecido y no delate qué correos están registrados.
+    valida = passwords.verificar_cuenta(password, cuenta) if cuenta else passwords.verificar(password, passwords.HASH_FALSO)
+    if not cuenta or not valida:
         _fallos[clave].append(time.monotonic())
         raise HTTPException(401, "Correo o contraseña incorrectos", headers={"WWW-Authenticate": "Bearer"})
     _fallos.pop(clave, None)
-    return _emitir(usuario)
+    if tipo == "fundacion":
+        # Solo después de acreditar la contraseña se revela el estado de la fundación.
+        if str(cuenta.get("estado") or "").upper() != "APROBADA":
+            raise HTTPException(403, "Tu fundación aún no ha sido aprobada por un administrador")
+        return _emitir_fundacion(cuenta)
+    return _emitir(cuenta)
 
 
 def perfil(usuario_id):
     usuario = usuario_model.buscar(usuario_id)
-    if usuario is None:
-        raise HTTPException(404, "Usuario no encontrado")
-    return auth_view.usuario_view(usuario)
+    if usuario is not None:
+        return auth_view.usuario_view({**usuario, "rol": _rol(usuario)})
+    fundacion = fundacion_model.buscar(usuario_id)
+    if fundacion is not None:
+        return auth_view.usuario_view(_fundacion_como_usuario(fundacion))
+    raise HTTPException(404, "Usuario no encontrado")
