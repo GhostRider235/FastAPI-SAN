@@ -4,6 +4,7 @@ from bson import ObjectId
 from bson.decimal128 import Decimal128
 
 from app.config import database as db
+from tests.conftest import token
 
 HOY = datetime.now()
 MES = HOY.strftime("%Y-%m")
@@ -111,6 +112,19 @@ def test_mi_actividad(client):
     assert client.get(f"{base}/donaciones-recientes?limit=1").json() == [
         {"fecha": HOY.strftime("%Y-%m-%d"), "monto": 50000, "fundacion": "Raíces Verdes"}
     ]
+
+
+def test_catalogo_de_proyectos(client, anonimo):
+    sembrar()
+    assert client.get("/api/proyectos").json() == [
+        {"nombre": "Biblioteca", "fundacion": "Manos Unidas", "estado": "EN_CURSO", "avance": 50},
+        {"nombre": "Taller", "fundacion": "Manos Unidas", "estado": "PLANIFICACION", "avance": 0},
+    ]
+    # Un voluntario (sin ser admin ni dueño de la fundación) también puede verlo.
+    voluntario = {"Authorization": f"Bearer {token('VOLUNTARIO', 'ana-1')}"}
+    assert client.get("/api/proyectos", headers=voluntario).status_code == 200
+    # Sin token no.
+    assert anonimo.get("/api/proyectos").status_code == 401
 
 
 def test_base_vacia_e_ids_inexistentes(client):

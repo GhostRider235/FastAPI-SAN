@@ -1,0 +1,52 @@
+---
+tags: [api, endpoints]
+---
+# Endpoints
+Solo lectura. Docs en `/docs` y `/redoc`. Sin autenticación ([[Pendientes]]).
+
+## Dashboard General — `/api/dashboard/admin`
+| Ruta | Cálculo |
+|---|---|
+| `GET /resumen` | `fondosRecaudados` = suma de `Fundacion.fondos`; `donacionesTotales`; `fundacionesAprobadas`; `voluntariosActivos` = usuarios distintos con participación ACTIVO |
+| `GET /donaciones-por-mes?meses=6` | suma de `monto` por mes `[{mes,total}]` |
+| `GET /top-fundaciones?limit=5` | fundaciones por `fondos` desc |
+| `GET /estado-fundaciones` | conteo APROBADA/PENDIENTE/RECHAZADA (siempre los tres) |
+
+## Mi Fundación — `/api/dashboard/fundacion/{id}`
+| Ruta | Cálculo |
+|---|---|
+| `/resumen` | fondos, donaciones recibidas, proyectos `EN_CURSO`, usuarios distintos inscritos |
+| `/voluntarios-por-estado` | ACTIVO/PAUSADO/COMPLETADO |
+| `/proyectos` | nombre, estado, `avance` = % de tiempo transcurrido entre `fechaInicio` y `fechaFin` (0..100) |
+
+## Mi Actividad — `/api/dashboard/voluntario/{id}` (id = usuario)
+| Ruta | Cálculo |
+|---|---|
+| `/resumen` | horas, proyectos activos, donaciones, fundaciones apoyadas (donó o participa), `estado` (ACTIVO > PAUSADO > COMPLETADO > SIN_ACTIVIDAD) |
+| `/horas-por-mes?meses=6` | horas por mes |
+| `/proyectos` | proyecto, fundación, rol (default "Voluntario") |
+| `/donaciones-recientes?limit=5` | fecha, monto, fundación |
+
+## Catálogo de proyectos — `/api/proyectos` (cualquier usuario autenticado)
+| Ruta | Cálculo |
+|---|---|
+| `GET /api/proyectos` | **todos** los proyectos de **todas** las fundaciones, ordenados por `nombre`: `nombre`, `fundacion` (nombre de la fundación o `null`), `estado`, `avance` (mismo % por fechas que Mi Fundación; 0 si faltan fechas) |
+
+Lo usa la pestaña *Proyectos → Todos* de la app móvil. Código: `routes/proyecto_routes.py` → `controllers/proyecto_controller.py` → `models/proyecto_model.todos()` → `views/proyecto_view.py`. Se agregó porque un voluntario no puede leer `/dashboard/fundacion/{id}/proyectos` (403) y antes no había forma de listar todos. Prueba: `test_catalogo_de_proyectos`.
+
+## Gestión (admin) — `/api/admin` (solo ADMIN)
+| Ruta | Qué hace |
+|---|---|
+| `GET /usuarios?q=&limit=50&skip=0` | `{total, items}`; cada usuario con `rol` y `participaciones` (proyecto, fundación, estado). Sin contraseñas. |
+| `DELETE /usuarios/{id}` | borra usuario + sus participaciones; baja `cantidadVoluntarios`; 400 si es uno mismo |
+| `GET /fundaciones` | fundaciones con lista de `proyectos` |
+| `DELETE /fundaciones/{id}` | borra fundación + proyectos + participaciones; **conserva donaciones** |
+| `GET /proyectos` | proyectos con descripción, fechas, avance, donaciones y nº de voluntarios |
+
+Código: `routes/admin_gestion_routes.py` → `controllers/admin_gestion_controller.py` → modelos (`listar`, `todas`, `eliminar*`) → `views/admin_gestion_view.py`. Pruebas: `tests/test_admin_gestion.py` (7). Las usa el menú del administrador de la app móvil.
+
+## Predicción — `/api/prediccion` (no usa Mongo)
+- `POST /exito-proyecto`: body pydantic (`categoriaProyecto`, `duracionDias>=1`, `voluntariosAsignados>=0`, `fondosAsignados>0`, `fondosRecaudados>=0`, `estadoFundacion`, `trimestreInicio`). Responde `exito`, `probabilidad`, `presupuestoCumplido`, `regla`.
+- `GET /modelo`: algoritmo, tamaño, métricas. Ver [[Modelo J48]].
+
+Códigos: 404 no existe, 422 parámetro inválido, 503 sin Mongo.

@@ -47,3 +47,23 @@ def buscar(voluntario_id):
 
 def cambiar_estado(voluntario_id, estado):
     voluntarios.update_one({"_id": clave(voluntario_id)}, {"$set": {"estado": estado}})
+
+def de_usuarios(usuario_ids):
+    return list(voluntarios.find({"usuarioId": {"$in": list(usuario_ids)}}))
+
+
+def estados_por_proyecto():
+    """{proyectoId: participaciones que cuentan (ACTIVO, PAUSADO o COMPLETADO)}."""
+    conteo = {}
+    for p in voluntarios.find({}, {"proyectoId": 1, "estado": 1}):
+        if normalizar_estado(p.get("estado")) in ESTADOS:
+            conteo[p.get("proyectoId")] = conteo.get(p.get("proyectoId"), 0) + 1
+    return conteo
+
+
+def eliminar_de_usuario(usuario_id):
+    return voluntarios.delete_many({"usuarioId": usuario_id}).deleted_count
+
+
+def eliminar_de_fundacion(fundacion_id):
+    return voluntarios.delete_many({"fundacionId": fundacion_id}).deleted_count

@@ -5,6 +5,10 @@ from app.models.comun import clave
 ESTADOS_ACTIVOS = ["EN_CURSO", "ACTIVO"]
 
 
+def todos():
+    return list(proyectos.find().sort("nombre", 1))
+
+
 def por_fundacion(fundacion_id):
     return list(proyectos.find({"fundacionId": fundacion_id}))
 
@@ -16,3 +20,6 @@ def contar_activos(fundacion_id):
 def por_ids(ids):
     docs = proyectos.find({"_id": {"$in": [clave(i) for i in ids]}})
     return {str(d["_id"]): d for d in docs}
+
+def eliminar_de_fundacion(fundacion_id):
+    return proyectos.delete_many({"fundacionId": fundacion_id}).deleted_count

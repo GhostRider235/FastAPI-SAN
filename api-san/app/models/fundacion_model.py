@@ -1,7 +1,7 @@
 import re
 
 from app.config.database import fundaciones
-from app.models.comun import nombres, numero, por_id
+from app.models.comun import clave, nombres, numero, por_id
 
 ESTADOS = ["APROBADA", "PENDIENTE", "RECHAZADA"]
 
@@ -34,3 +34,10 @@ def fondos_por_fundacion():
     docs = fundaciones.find({}, {"nombre": 1, "fondos": 1})
     lista = [{"nombre": d["nombre"], "fondos": numero(d.get("fondos"))} for d in docs]
     return sorted(lista, key=lambda f: f["fondos"], reverse=True)
+
+def todas():
+    return list(fundaciones.find({}, {"contrasena": 0, "passwordHash": 0}).sort("nombre", 1))
+
+
+def eliminar(fundacion_id):
+    fundaciones.delete_one({"_id": clave(fundacion_id)})

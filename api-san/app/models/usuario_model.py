@@ -24,3 +24,16 @@ def crear(documento):
     """Inserta el usuario. Lanza DuplicateKeyError si el correo ya existe."""
     usuarios.create_index("email", unique=True, partialFilterExpression={"email": {"$type": "string"}})
     return usuarios.insert_one(documento).inserted_id
+
+def listar(texto="", limite=50, saltar=0):
+    """(total, documentos) ordenados por nombre; `texto` filtra por nombre o correo."""
+    filtro = {}
+    if texto.strip():
+        patron = {"$regex": re.escape(texto.strip()), "$options": "i"}
+        filtro = {"$or": [{"nombre": patron}, {"email": patron}]}
+    cursor = usuarios.find(filtro, {"contrasena": 0, "passwordHash": 0}).sort("nombre", 1)
+    return usuarios.count_documents(filtro), list(cursor.skip(saltar).limit(limite))
+
+
+def eliminar(usuario_id):
+    usuarios.delete_one({"_id": clave(usuario_id)})

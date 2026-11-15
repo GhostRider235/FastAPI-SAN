@@ -1,0 +1,34 @@
+---
+tags: [indice, san]
+---
+# Proyecto SAN (Social Action Network)
+
+API en **FastAPI** + **MongoDB** que alimenta 3 dashboards de una app móvil (datos de un backend Spring Boot) y ofrece una predicción de éxito de proyectos con un árbol de decisión **J48**. Proyecto de aula, Ingeniería de Sistemas, semestre 8.
+
+## Mapa
+- [[Arquitectura]] — capas routes → controllers → models → views
+- [[Endpoints]] — 11 `GET` de dashboards + 2 de predicción
+- [[Base de datos]] — colecciones de Mongo
+- [[Modelo J48]] — algoritmo, métricas
+- [[Dataset proyectos_exito_san]]
+- [[Configuracion y ejecucion]] — .env, uvicorn, devcontainer
+- [[Seguridad JWT]] — autenticación y roles
+- [[Pruebas]]
+- [[Error ModuleNotFoundError pymongo]] — error de terminal explicado
+- [[Pendientes]]
+
+## Estructura de carpetas
+```
+FastAPI/
+├─ README.md (documentación completa), GUIA_MODELO_J48.md
+├─ .devcontainer/devcontainer.json   (Codespace, Python 3.12, puerto 8000)
+├─ boveda/                           (esta bóveda)
+└─ api-san/
+   ├─ main.py                        (app FastAPI, registra 4 routers)
+   ├─ app/{config,routes,controllers,models,views}
+   ├─ modelo_j48/                    (J48 en Python puro)
+   ├─ tests/                         (pytest + mongomock)
+   ├─ requirements.txt / requirements-dev.txt
+   └─ .env / .env.example
+```
+Repositorio git, rama `main`.
