@@ -2,10 +2,23 @@ from collections import defaultdict
 
 from fastapi import HTTPException
 
+from app.config.database import usuarios as usuarios_coleccion
 from app.controllers.auth_controller import _rol
 from app.controllers.fundacion_controller import _avance
-from app.models import fundacion_model, proyecto_model, recarga_model, usuario_model, voluntario_model
-from app.models.comun import numero
+from app.models import (
+    fundacion_model,
+    proyecto_model,
+    recarga_model,
+    usuario_model,
+    voluntario_model,
+)
+from app.models.comun import (
+    CambioSimultaneo,
+    SaldoInsuficiente,
+    dinero,
+    mover_dinero,
+    numero,
+)
 from app.views import admin_gestion_view as vista
 
 # Estados en los que un voluntario cuenta dentro de `cantidadVoluntarios`.
@@ -106,8 +119,37 @@ def recargas():
 
 
 def cambiar_estado_recarga(recarga_id, estado):
-    """Aprueba, rechaza o deja pendiente una recarga. No modifica el saldo del usuario."""
-    if recarga_model.buscar(recarga_id) is None:
+    """Aprueba, rechaza o deja pendiente una recarga.
+
+    Las recargas hechas desde la app llevan la marca `acreditada`: al aprobarlas se suma su monto al
+    saldo del usuario (una sola vez) y si luego se quita la aprobación se devuelve, siempre que el
+    usuario no haya gastado ya ese saldo. Las recargas antiguas (sin la marca) no tocan el saldo."""
+    recarga = recarga_model.buscar(recarga_id)
+    if recarga is None:
         raise HTTPException(status_code=404, detail="Recarga no encontrada")
-    recarga_model.cambiar_estado(recarga_id, estado)
+    acreditada = recarga.get("acreditada")
+    if estado == "APROBADA" and acreditada is False:
+        _mover_saldo_de_recarga(recarga, recarga_id, estado, desde=False, hacia=True, signo=1)
+    elif estado != "APROBADA" and acreditada is True:
+        _mover_saldo_de_recarga(recarga, recarga_id, estado, desde=True, hacia=False, signo=-1)
+    else:
+        recarga_model.cambiar_estado(recarga_id, estado)
     return vista.estado_view(recarga_id, estado)
+
+
+def _mover_saldo_de_recarga(recarga, recarga_id, estado, desde, hacia, signo):
+    usuario_id = recarga.get("usuarioId")
+    if usuario_model.buscar(usuario_id) is None:
+        raise HTTPException(status_code=409, detail="El usuario de esta recarga ya no existe")
+    # Primero se cambia la marca (solo una petición puede ganar); después se mueve el dinero.
+    if not recarga_model.cambiar_estado_y_acreditacion(recarga_id, estado, desde, hacia):
+        return
+    try:
+        mover_dinero(usuarios_coleccion, usuario_id, "saldo", signo * dinero(recarga.get("monto")))
+    except (SaldoInsuficiente, CambioSimultaneo) as e:
+        recarga_model.cambiar_estado_y_acreditacion(recarga_id, str(recarga.get("estado") or "PENDIENTE").upper(), hacia, desde)
+        if isinstance(e, SaldoInsuficiente):
+            raise HTTPException(
+                status_code=409, detail="El usuario ya usó este saldo: no se puede quitar la aprobación"
+            ) from None
+        raise HTTPException(status_code=409, detail="Hubo un cambio simultáneo; inténtalo de nuevo") from None

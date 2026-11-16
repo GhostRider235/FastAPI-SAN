@@ -26,6 +26,12 @@ def nombres_por_id(ids):
     return nombres(fundaciones, ids)
 
 
+def resumen_por_id(ids):
+    """{id: {nombre, estado, sector}} de las fundaciones pedidas."""
+    docs = fundaciones.find({"_id": {"$in": [clave(i) for i in ids]}}, {"nombre": 1, "estado": 1, "sector": 1})
+    return {str(d["_id"]): d for d in docs}
+
+
 def contar_por_estado():
     return {estado: fundaciones.count_documents({"estado": estado}) for estado in ESTADOS}
 

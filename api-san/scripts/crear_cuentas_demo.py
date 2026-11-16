@@ -7,7 +7,7 @@ Uso (desde api-san/):
 Crea:
   - admin@san.com       (ADMIN)
   - fundacion@san.com   (FUNDACION de la fundación APROBADA con más voluntarios)
-  - voluntario@san.com  (VOLUNTARIO, con 2 proyectos y horas)
+  - voluntario@san.com  (VOLUNTARIO, con 2 proyectos, horas y 3 recargas)
   - 3 solicitudes PENDIENTES en esa fundación, para probar aceptar/rechazar
 
 Las contraseñas se generan al azar y se muestran UNA vez por consola (no se guardan
@@ -16,7 +16,9 @@ en el repositorio). Todo lo creado lleva `seedDemo: true`, por eso --borrar es s
 
 import argparse
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
+
+from bson import ObjectId
 
 from app import passwords
 from app.config.database import db
@@ -25,7 +27,7 @@ CORREOS = ["admin@san.com", "fundacion@san.com", "voluntario@san.com"]
 
 
 def borrar():
-    for nombre in ("usuarios", "voluntarios", "horas"):
+    for nombre in ("usuarios", "voluntarios", "horas", "recargas"):
         n = db[nombre].delete_many({"seedDemo": True}).deleted_count
         print(f"{nombre}: {n} eliminados")
 
@@ -44,6 +46,24 @@ def cuenta(email, nombre, rol, fundacion_id=None):
     if fundacion_id:
         doc["fundacionId"] = fundacion_id
     return str(db.usuarios.insert_one(doc).inserted_id), pw
+
+
+def recargas_demo(usuario_id, ahora=None):
+    """Tres recargas ficticias (una por estado) para probar la pestaña Recargas."""
+    ahora = ahora or datetime.now()
+    for dias, monto, estado, texto, pdf in (
+        (30, "50000", "APROBADA", "Recarga por Nequi", "comprobante-demo.pdf"),
+        (7, "120000", "PENDIENTE", "Recarga por transferencia", "comprobante-demo-2.pdf"),
+        (2, "20000", "RECHAZADA", "Comprobante ilegible", None),
+    ):
+        doc = {"usuarioId": usuario_id, "monto": monto, "descripcion": texto, "tipoPago": "NEQUI",
+               "fecha": ahora - timedelta(days=dias), "estado": estado, "seedDemo": True,
+               "acreditada": estado == "APROBADA"}
+        if pdf:
+            doc["comprobantePdf"] = pdf
+        db.recargas.insert_one(doc)
+        if estado == "APROBADA":  # la aprobada ya está acreditada: el usuario demo parte con ese saldo
+            db.usuarios.update_one({"_id": ObjectId(usuario_id)}, {"$set": {"saldo": monto}})
 
 
 def main():
@@ -76,6 +96,8 @@ def main():
         for k, h in enumerate((4, 6, 5)):
             db.horas.insert_one({"usuarioId": vid, "proyectoId": str(p["_id"]), "horas": h,
                                  "fecha": datetime(ahora.year, max(1, ahora.month - k), 10), "seedDemo": True})
+
+    recargas_demo(vid, ahora)
 
     ya = {str(v["usuarioId"]) for v in db.voluntarios.find({"fundacionId": {"$in": [fid, fund["_id"]]}})}
     candidatos = [u for u in db.usuarios.find({"rol": {"$in": ["USER", "VOLUNTARIO"]}, "seedDemo": {"$ne": True},

@@ -1,3 +1,6 @@
+from app.models.comun import numero
+
+
 def usuario_view(usuario):
     return {
         "id": str(usuario["_id"]),
@@ -5,6 +8,7 @@ def usuario_view(usuario):
         "email": usuario.get("email"),
         "rol": usuario.get("rol"),
         "fundacionId": usuario.get("fundacionId"),
+        "saldo": numero(usuario["saldo"]) if "saldo" in usuario else None,
     }
 
 

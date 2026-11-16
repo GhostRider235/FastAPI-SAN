@@ -7,3 +7,6 @@ __pycache__/
 
 # Secretos
 .env
+
+# Comprobantes de recarga subidos por los usuarios
+uploads/
