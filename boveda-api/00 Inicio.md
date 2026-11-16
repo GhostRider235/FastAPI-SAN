@@ -25,7 +25,7 @@ FastAPI/
 ├─ .devcontainer/devcontainer.json   (Codespace, Python 3.12, puerto 8000)
 ├─ boveda/                           (esta bóveda)
 └─ api-san/
-   ├─ main.py                        (app FastAPI, registra 4 routers)
+   ├─ main.py                        (app FastAPI, registra los routers: auth, admin, admin_gestion, fundacion, gestion_fundacion, voluntario, prediccion, proyecto y recarga)
    ├─ app/{config,routes,controllers,models,views}
    ├─ modelo_j48/                    (J48 en Python puro)
    ├─ tests/                         (pytest + mongomock)
