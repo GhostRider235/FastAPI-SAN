@@ -32,9 +32,18 @@ Solo lectura. Docs en `/docs` y `/redoc`. Sin autenticación ([[Pendientes]]).
 |---|---|
 | `POST /api/proyectos/{id}/asociarse` | el voluntario del token pide unirse: participación `PENDIENTE` (409 si ya está, 400 si el proyecto terminó, 403 si no es voluntario) |
 | `DELETE /api/proyectos/{id}/asociarse` | deja el proyecto o cancela la solicitud; baja `cantidadVoluntarios` si contaba (404 si no estaba) |
-| `GET /api/proyectos` | **todos** los proyectos de **todas** las fundaciones, ordenados por `nombre`: `nombre`, `fundacion` (nombre de la fundación o `null`), `estado`, `avance` (mismo % por fechas que Mi Fundación; 0 si faltan fechas) |
+| `GET /api/proyectos` | **todos** los proyectos de **todas** las fundaciones, ordenados por `nombre`: `nombre`, `fundacion` (nombre de la fundación o `null`), `estado`, `avance` (mismo % por fechas que Mi Fundación; 0 si faltan fechas), `miEstado`, `descripcion`, fechas, `recibirDonaciones` y, para la IA, `voluntarios`, `fondosRecaudados`, `estadoFundacion` y `sectorFundacion` |
+| `POST /api/proyectos/{id}/donar` | el voluntario dona a un proyecto donde participa: descuenta saldo y suma fondos a la fundación (ver [[Recargas y donaciones]]) |
 
 Lo usa la pestaña *Proyectos → Todos* de la app móvil. Código: `routes/proyecto_routes.py` → `controllers/proyecto_controller.py` → `models/proyecto_model.todos()` → `views/proyecto_view.py`. Se agregó porque un voluntario no puede leer `/dashboard/fundacion/{id}/proyectos` (403) y antes no había forma de listar todos. Prueba: `test_catalogo_de_proyectos`.
+
+## Recargas del voluntario — `/api/recargas`
+| Ruta | Qué hace |
+|---|---|
+| `GET /mias` | mis recargas, la más reciente primero |
+| `POST /` | multipart: `monto`, `tipoPago`, `comprobante` (PDF/PNG/JPG, 5 MB); queda `PENDIENTE` |
+
+Detalle y reglas en [[Recargas y donaciones]]. Pruebas: `tests/test_recargas_propias.py` y `tests/test_donar.py`.
 
 ## Gestión (admin) — `/api/admin` (solo ADMIN)
 | Ruta | Qué hace |
@@ -44,8 +53,8 @@ Lo usa la pestaña *Proyectos → Todos* de la app móvil. Código: `routes/proy
 | `GET /fundaciones` | fundaciones con lista de `proyectos` |
 | `DELETE /fundaciones/{id}` | borra fundación + proyectos + participaciones; **conserva donaciones** |
 | `PUT /fundaciones/{id}/estado` | `{estado: APROBADA/RECHAZADA/PENDIENTE}`; solo APROBADA puede iniciar sesión |
-| `GET /recargas` | recargas con usuario, monto, fecha, estado; pendientes primero |
-| `PUT /recargas/{id}/estado` | `{estado: APROBADA/RECHAZADA/PENDIENTE}`; **no toca el saldo** del usuario |
+| `GET /recargas` | recargas con usuario, monto, forma de pago, fecha, estado; pendientes primero |
+| `PUT /recargas/{id}/estado` | `{estado: APROBADA/RECHAZADA/PENDIENTE}`; **al aprobar una recarga con `acreditada: false` suma el monto al saldo** (una vez) y al quitar la aprobación lo devuelve si no se gastó (409) |
 | `GET /proyectos` | proyectos con descripción, fechas, avance, donaciones y nº de voluntarios |
 
 Código: `routes/admin_gestion_routes.py` → `controllers/admin_gestion_controller.py` → modelos (`listar`, `todas`, `eliminar*`) → `views/admin_gestion_view.py`. Pruebas: `tests/test_admin_gestion.py` (7). Las usa el menú del administrador de la app móvil.

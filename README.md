@@ -26,6 +26,7 @@ Proyecto de aula — Ingeniería de Sistemas, semestre 8.
 | Función | Detalle |
 |---|---|
 | **Dashboards** | 11 endpoints `GET` que devuelven datos **ya calculados** para 3 pantallas de la app móvil. Solo leen de MongoDB: no crean ni modifican nada |
+| **Recargas y donaciones** | El voluntario recarga saldo con un comprobante (`POST /api/recargas`), el administrador la aprueba (acredita el saldo) y el voluntario dona a los proyectos en los que participa (`POST /api/proyectos/{id}/donar`). Ver [Recargas, saldo y donaciones](#recargas-saldo-y-donaciones--apirecargas-y-donar) |
 | **Predicción** | `POST /api/prediccion/exito-proyecto`: dice si un proyecto será exitoso (`SI`/`NO`), con probabilidad y la regla del árbol que se aplicó |
 | **Autenticación** | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`. Emiten y validan JWT |
 | **Autorización** | Cada endpoint exige un rol: el admin ve todo, una fundación solo la suya, un voluntario solo lo suyo |
@@ -61,6 +62,9 @@ El `.env` está en `.gitignore`: las credenciales no se suben al repositorio. De
 | `JWT_EXPIRA_MINUTOS` | `60` | Vigencia de los tokens que emite el login |
 | `JWT_CLAIM_ROL` / `JWT_CLAIM_FUNDACION` | `rol` / `fundacionId` | Nombres de los claims del token |
 | `LOGIN_MAX_INTENTOS` / `LOGIN_VENTANA_SEGUNDOS` | `5` / `900` | Bloqueo de login por intentos fallidos |
+| `COMPROBANTES_DIR` | `api-san/uploads/comprobantes` | Carpeta donde se guardan los comprobantes de recarga (no se versiona) |
+| `COMPROBANTE_MAX_BYTES` | `5242880` (5 MB) | Tamaño máximo de un comprobante |
+| `RECARGA_MONTO_MAX` | `10000000` | Monto máximo por recarga y por donación |
 
 ### Primer uso con seguridad
 
@@ -100,15 +104,17 @@ FastAPI/
    ├─ app/
    │  ├─ config/
    │  │  ├─ database.py           conexión a Mongo y una variable por colección
-   │  │  └─ seguridad.py          configuración JWT leída del entorno
+   │  │  ├─ seguridad.py          configuración JWT leída del entorno
+   │  │  └─ comprobantes.py       carpeta, tamaño máximo, formas de pago y tipos de archivo aceptados
    │  ├─ security.py              crear/validar tokens y dependencias de rol
    │  ├─ passwords.py             hash de contraseñas (scrypt)
-   │  ├─ routes/                  admin, fundacion, voluntario, prediccion, auth
+   │  ├─ routes/                  admin, fundacion, voluntario, prediccion, auth, proyecto, recarga
    │  ├─ controllers/             lógica y cálculos
    │  ├─ models/                  consultas a Mongo (una por colección) + comun.py
    │  └─ views/                   forma final del JSON
    ├─ modelo_j48/                 árbol J48 en Python puro (algoritmo, datos, artefactos)
-   ├─ scripts/                    generar_token.py, crear_usuario.py
+   ├─ scripts/                    generar_token.py, crear_usuario.py, crear_cuentas_demo.py
+   ├─ uploads/comprobantes/       comprobantes subidos (se crea sola; en .gitignore)
    └─ tests/                      pytest + mongomock
 ```
 
@@ -175,6 +181,18 @@ Detalle en la [sección 8](#8-seguridad-jwt-roles-registro-y-login).
 ### Paso 11 — Verificación
 
 Se ejecutó la suite completa (**83 pruebas en verde**) y se probó con `uvicorn` encendido: sin token → `401`; token `VOLUNTARIO` en el dashboard admin → `403`; token `ADMIN` → `200`; predicción con un token válido → respuesta correcta.
+
+### Paso 12 — Recargas con comprobante, saldo y donaciones
+
+El voluntario necesitaba ver y hacer recargas y donar a sus proyectos, y la API no tenía endpoints para eso (solo la gestión del administrador). Se agregó el ciclo completo:
+
+1. `GET /api/recargas/mias` y `POST /api/recargas` (`routes/recarga_routes.py`, `controllers/recarga_controller.py`, `views/recarga_view.py`).
+2. **Aprobar acredita el saldo** (`admin_gestion_controller.cambiar_estado_recarga`) con la marca `acreditada`, para sumar una sola vez aunque el administrador toque el botón dos veces.
+3. `POST /api/proyectos/{id}/donar` (`controllers/donacion_controller.py`): descuenta el saldo, suma a `fondos` de la fundación y registra la donación.
+4. `models/comun.py` ganó `mover_dinero()`: saldo y fondos se guardan como **texto** (formato de Spring, no se puede usar `$inc`), así que se actualizan leyendo y reemplazando solo si nadie cambió el valor entre tanto (reintenta si cambió) y con `Decimal` para no tener errores de coma flotante.
+5. `GET /api/auth/me` devuelve `saldo`, y el catálogo `GET /api/proyectos` suma datos para la predicción de IA.
+
+Detalle y reglas en [Recargas, saldo y donaciones](#recargas-saldo-y-donaciones--apirecargas-y-donar). Verificado con 109 pruebas y con peticiones reales (recargar → aprobar → donar) contra una base temporal.
 
 ## 5. Arquitectura y cómo viaja una petición
 
@@ -245,9 +263,10 @@ Revisa que estos nombres coincidan con los de tu base. Si Spring las creó en si
 |---|---|
 | `fundaciones` | `nombre`, `fondos`, `estado` (`APROBADA`/`PENDIENTE`/`RECHAZADA`) |
 | `proyectos` | `nombre`, `estado` (`EN_CURSO`…), `fundacionId`, `fechaInicio`, `fechaFin` |
-| `usuarios` | `nombre`, `email`, `passwordHash`, `rol`, `fundacionId` (los tres últimos los agrega el login propio) |
+| `usuarios` | `nombre`, `email`, `passwordHash`, `rol`, `fundacionId` (los tres últimos los agrega el login propio), `saldo` (texto, como Spring: lo acreditan las recargas aprobadas y lo descuentan las donaciones) |
 | `voluntarios` | `usuarioId`, `proyectoId`, `fundacionId`, `estado` (`ACTIVO`/`PAUSADO`/`COMPLETADO`), `rol`. Un registro por cada proyecto en que participa un usuario |
-| `donaciones` | `usuarioId`, `fundacionId`, `monto`, `fecha` |
+| `donaciones` | `usuarioId`, `fundacionId`, `proyectoId`, `monto`, `fecha`, `estado`. Las que crea la API van `APROBADA`, con nombres de usuario, fundación y proyecto |
+| `recargas` | `usuarioId`, `monto`, `tipoPago`, `descripcion`, `fecha`, `estado`, `comprobantePdf` (nombre del archivo guardado) y `acreditada` (si ya se sumó al saldo; las antiguas no la tienen y no tocan el saldo) |
 | `horas` | `usuarioId`, `proyectoId`, `horas`, `fecha` (tipo fecha). **No existe en Spring: hay que crearla** |
 
 Si alguna relación está guardada como `@DBRef` en vez de un id en texto, hay que ajustar el filtro en el modelo de esa colección.
@@ -292,7 +311,8 @@ Todos exigen `Authorization: Bearer <token>` salvo `GET /` y los de `/api/auth/r
 
 | Endpoint | Cálculo |
 |---|---|
-| `GET /api/proyectos` | **Todos** los proyectos de **todas** las fundaciones, ordenados por `nombre`: `id`, `nombre`, `fundacion` (nombre de la fundación, o `null` si no se encuentra), `estado`, `avance` (mismo cálculo por fechas que en Mi Fundación) y `miEstado` (el estado del usuario del token en ese proyecto: `PENDIENTE`, `ACTIVO`... o `null` si no está asociado). Es lo que usa la pestaña *Proyectos → Todos* de la app móvil. |
+| `GET /api/proyectos` | **Todos** los proyectos de **todas** las fundaciones, ordenados por `nombre`: `id`, `nombre`, `fundacion` (nombre de la fundación, o `null` si no se encuentra), `estado`, `avance` (mismo cálculo por fechas que en Mi Fundación) y `miEstado` (el estado del usuario del token en ese proyecto: `PENDIENTE`, `ACTIVO`... o `null` si no está asociado), más `descripcion`, `fechaInicio`, `fechaFin`, `recibirDonaciones`, `voluntarios` (participaciones que cuentan), `fondosRecaudados` (donaciones `APROBADA` del proyecto), `estadoFundacion` y `sectorFundacion`. Es lo que usa la pestaña *Proyectos → Todos* de la app móvil y la predicción de IA para rellenar sus datos. |
+| `POST /api/proyectos/{id}/donar` | El voluntario **dona** a un proyecto en el que participa. Ver la sección de recargas y donaciones. |
 | `POST /api/proyectos/{id}/asociarse` | El voluntario del token **pide unirse** al proyecto: se crea su participación en estado `PENDIENTE` (la fundación la acepta o rechaza desde *Voluntarios*). `201`. `409` si ya está asociado, `400` si el proyecto ya terminó, `403` si no es voluntario, `404` si el proyecto no existe. Una solicitud `RECHAZADO` se puede pedir de nuevo. |
 | `DELETE /api/proyectos/{id}/asociarse` | El voluntario **deja el proyecto** (o cancela su solicitud): se borra su participación y, si contaba como voluntario de la fundación, se descuenta de `cantidadVoluntarios`. `404` si no estaba asociado. |
 
@@ -305,11 +325,23 @@ Todos exigen `Authorization: Bearer <token>` salvo `GET /` y los de `/api/auth/r
 | `GET /fundaciones` | Todas las fundaciones (`id`, `nombre`, `correo`, `ubicacion`, `estado`, `fondos`, `cantidadVoluntarios`) y su lista de `proyectos` (`id`, `nombre`, `estado`, `avance`). |
 | `DELETE /fundaciones/{id}` | Elimina la fundación, **sus proyectos** y las participaciones de voluntarios en ellos. Las **donaciones se conservan** (historial de dinero). `404` si no existe. |
 | `PUT /fundaciones/{id}/estado` | Cambia el estado de la fundación: `{"estado": "APROBADA" o "RECHAZADA" o "PENDIENTE"}`. `422` si es otro valor, `404` si no existe. Solo una fundación `APROBADA` puede iniciar sesión. |
-| `GET /recargas` | Recargas de saldo con el usuario que las hizo (`usuario`, `email`), `monto`, `descripcion`, `fecha`, `estado` y `comprobante` (si tiene PDF). Pendientes primero, luego las más nuevas. |
-| `PUT /recargas/{id}/estado` | Cambia el estado de la recarga: `{"estado": "APROBADA" o "RECHAZADA" o "PENDIENTE"}`. `422` si es otro valor, `404` si no existe. **No modifica el saldo del usuario.** |
+| `GET /recargas` | Recargas de saldo con el usuario que las hizo (`usuario`, `email`), `monto`, `tipoPago`, `descripcion`, `fecha`, `estado` y `comprobante` (si tiene PDF). Pendientes primero, luego las más nuevas. |
+| `PUT /recargas/{id}/estado` | Cambia el estado de la recarga: `{"estado": "APROBADA" o "RECHAZADA" o "PENDIENTE"}`. `422` si es otro valor, `404` si no existe. **Al aprobar una recarga con `acreditada: false` suma su monto al saldo del usuario (una sola vez)**; al quitarle la aprobación lo devuelve, salvo que ya lo haya gastado (`409`). Las recargas antiguas (sin la marca) no tocan el saldo. |
 | `GET /proyectos` | Todos los proyectos con su información completa: `descripcion`, `estado`, `fundacion`, `fechaInicio`, `fechaFin`, `avance`, `recibirDonaciones` y `voluntarios` (participaciones que cuentan). |
 
 Las eliminaciones son **definitivas**. Lo usan las pantallas *Usuarios y voluntarios*, *Fundaciones* y *Proyectos* del menú del administrador de la app móvil.
+
+### Recargas, saldo y donaciones — `/api/recargas` y donar
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /api/recargas/mias` | Las recargas del usuario del token (la más reciente primero): `id`, `monto`, `tipoPago`, `fecha`, `estado`, `descripcion`, `comprobante`. Solo ve las suyas (el id sale del token, no de la URL). |
+| `POST /api/recargas` | Solo `VOLUNTARIO`. `multipart/form-data` con `monto` (1 a 10.000.000), `tipoPago` (`NEQUI`, `DAVIPLATA`, `TRANSFERENCIA`, `CONSIGNACION`), `comprobante` (PDF, PNG o JPG de hasta 5 MB) y `descripcion` opcional. Queda `PENDIENTE` y `acreditada: false`. `201`. `413` si el archivo pesa de más; `422` si el archivo está vacío, no es PDF/PNG/JPG (se mira el **contenido**, no el nombre) o el monto o tipo de pago no valen. |
+| `POST /api/proyectos/{id}/donar` | Solo `VOLUNTARIO`. Cuerpo `{"monto": 30000}` (pesos enteros). Exige **participar** en el proyecto (`ACTIVO`, `PAUSADO` o `COMPLETADO`) → `403`; que el proyecto no haya terminado y tenga `recibirDonaciones` → `400`; y **saldo suficiente** → `409`. Descuenta el saldo, suma a `fondos` de la fundación y crea la donación `APROBADA`; si un paso falla se deshace lo anterior. `201` con `{id, proyectoId, monto, saldo}`. |
+
+Seguridad de los comprobantes: el nombre guardado lo genera el servidor (`<milisegundos>_<hex>.<ext>`), nunca el del cliente; se lee a lo sumo el tamaño máximo + 1 byte; el tipo se decide por los primeros bytes. La carpeta `uploads/` no se versiona. **Con un disco temporal (Render gratis) los archivos se pierden al redesplegar**, y todavía no hay endpoint para que el administrador descargue un comprobante.
+
+Ciclo del dinero: `POST /api/recargas` (pendiente) → el admin aprueba y el saldo sube → `POST /api/proyectos/{id}/donar` y el saldo baja mientras sube el fondo de la fundación.
 
 ### Predicción — `/api/prediccion` (cualquier usuario autenticado; no usa MongoDB)
 
@@ -573,7 +605,7 @@ cd api-san
 pytest
 ```
 
-**83 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**109 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
@@ -582,6 +614,8 @@ pytest
 | `tests/test_admin_gestion.py` | 10 | Gestión del admin: listar y eliminar usuarios y fundaciones, detalle de proyectos, permisos (403) y no poder borrarse a sí mismo |
 | `tests/test_modelo_j48.py` | 9 | J48 igual al árbol de Weka en `weather.numeric`, validación cruzada, predictor |
 | `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
+| `tests/test_recargas_propias.py` | 6 | `GET /api/recargas/mias` y `POST /api/recargas`: solo las del usuario, comprobante PDF/PNG/JPG reconocido por su contenido, archivo falso, tamaño, monto, tipo de pago y permisos |
+| `tests/test_donar.py` | 20 | Donar descuenta saldo y suma fondos, solo si participa, proyecto cerrado o sin donaciones, saldo insuficiente, deshacer si falla, aprobar recargas acredita (una vez) y no se puede quitar si ya se gastó, flujo completo, datos del catálogo para la IA y `mover_dinero` ante cambios simultáneos |
 | `tests/test_auth.py` | 23 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos y **cuentas de Spring Boot** (BCrypt) |
 
 `tests/conftest.py` parchea `MongoClient` con `mongomock`, fija un `JWT_SECRET` de pruebas y entrega un cliente con token `ADMIN` (`client`) y otro sin token (`anonimo`).

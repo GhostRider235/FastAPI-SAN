@@ -7,7 +7,8 @@ API en **FastAPI** + **MongoDB** que alimenta 3 dashboards de una app móvil (da
 
 ## Mapa
 - [[Arquitectura]] — capas routes → controllers → models → views
-- [[Endpoints]] — 11 `GET` de dashboards + 2 de predicción
+- [[Endpoints]] — dashboards, predicción, catálogo, gestión del admin, **recargas y donaciones**
+- [[Recargas y donaciones]] — el ciclo del dinero (recargar con comprobante, aprobar, donar)
 - [[Base de datos]] — colecciones de Mongo
 - [[Modelo J48]] — algoritmo, métricas
 - [[Dataset proyectos_exito_san]]

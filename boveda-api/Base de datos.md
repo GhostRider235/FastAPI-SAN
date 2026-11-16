@@ -8,9 +8,10 @@ Nombre por defecto: `social_action_network` (`DB_NAME`). Las colecciones las cre
 |---|---|---|
 | `fundaciones` | fundaciones | `nombre`, `fondos`, `estado` (APROBADA/PENDIENTE/RECHAZADA) |
 | `proyectos` | proyectos | `nombre`, `estado` (`EN_CURSO`), `fundacionId`, `fechaInicio`, `fechaFin` |
-| `usuarios` | usuarios | solo existencia |
+| `usuarios` | usuarios | existencia, `email`, `rol` y **`saldo`** (texto, como Spring) |
 | `voluntarios` | voluntarios | `usuarioId`, `proyectoId`, `fundacionId`, `estado`, `rol` (un registro por usuario-proyecto) |
-| `donaciones` | donaciones | `usuarioId`, `fundacionId`, `monto`, `fecha` |
+| `donaciones` | donaciones | `usuarioId`, `fundacionId`, `proyectoId`, `monto`, `fecha`, `estado` (la API crea `APROBADA`) |
+| `recargas` | recargas | `usuarioId`, `monto`, `tipoPago`, `descripcion`, `fecha`, `estado`, `comprobantePdf`, `acreditada` (ver [[Recargas y donaciones]]) |
 | `horas` | horas | `usuarioId`, `proyectoId`, `horas`, `fecha` (Date). **No existe en el modelo de Spring**, hay que crearla |
 
 Notas:
@@ -18,4 +19,5 @@ Notas:
 - Referencias (`fundacionId`, `usuarioId`…) se comparan como texto; `_id` se convierte a ObjectId.
 - Si hubiera `@DBRef` habría que ajustar los filtros.
 - Montos pueden venir como texto o Decimal128 → `numero()`.
+- **Saldo y fondos se guardan como texto** y se modifican con `mover_dinero()` (comparar y reemplazar + `Decimal`), no con `$inc`.
 Ver [[Arquitectura]].

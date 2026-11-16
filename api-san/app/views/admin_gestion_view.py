@@ -75,6 +75,7 @@ def recarga_view(recarga, usuario, monto):
         "usuario": usuario.get("nombre"),
         "email": usuario.get("email"),
         "monto": monto,
+        "tipoPago": recarga.get("tipoPago") or None,
         "descripcion": recarga.get("descripcion") or None,
         "fecha": _fecha(recarga.get("fecha")),
         "estado": str(recarga.get("estado") or "PENDIENTE").upper(),

@@ -8,3 +8,7 @@ tags: [todo]
 - Comparar el árbol J48 con una corrida real de Weka (el ARFF está listo).
 - Modelo entrenado con datos sintéticos.
 - `requirements.txt` es un `pip freeze` amplio con paquetes ajenos (opentelemetry, sentry-sdk, fastapi-cloud-cli…).
+- **Comprobantes en disco:** `uploads/comprobantes/` es local. Con un hosting de disco temporal (Render gratis) se pierden al redesplegar: haría falta almacenamiento externo (S3, Cloudinary...).
+- Falta un endpoint para que el administrador **descargue/vea el comprobante** de una recarga.
+- `ruff` marca `B008` (`Depends` en argumentos) en todas las rutas: es el patrón normal de FastAPI y se ignora a propósito.
+- Las recargas anteriores a la marca `acreditada` no tocan el saldo; si se quisiera acreditarlas habría que decidir cuáles ya las acreditó Spring.
