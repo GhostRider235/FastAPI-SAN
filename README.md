@@ -517,6 +517,9 @@ App móvil ──GET + "Authorization: Bearer <JWT>"──▶ API SAN (valida fi
 | `/api/dashboard/voluntario/{id}/*` | `ADMIN`, o el usuario cuyo `sub` == `{id}` |
 | `/api/prediccion/*` | Cualquier usuario autenticado |
 | `GET /api/proyectos` | Cualquier usuario autenticado |
+| `GET /api/recargas/mias` | Cualquier usuario autenticado; solo ve **las suyas** (el id sale del token) |
+| `POST /api/recargas` | Solo `VOLUNTARIO` |
+| `POST /api/proyectos/{id}/donar` | Solo `VOLUNTARIO` que **participa** en el proyecto (`ACTIVO`, `PAUSADO` o `COMPLETADO`) y con saldo suficiente |
 | `/api/admin/*` | Solo `ADMIN` |
 
 La regla por `{id}` evita que un voluntario lea el dashboard de otro cambiando el id en la URL.

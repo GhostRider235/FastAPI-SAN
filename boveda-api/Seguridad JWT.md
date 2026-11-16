@@ -12,3 +12,4 @@ La API valida tokens JWT (HS256) con un secreto (`JWT_SECRET` en `.env`); pueden
 - Tests: `tests/test_seguridad.py` (16). Total 29 en verde.
 - **Login propio** (`/api/auth`): `POST /register` (siempre crea VOLUNTARIO), `POST /login`, `GET /me`. Contraseñas con scrypt (`app/passwords.py`), usuarios en colección `usuarios` (`email`, `passwordHash`, `rol`, `fundacionId`). Admins/fundaciones: `python -m scripts.crear_usuario`. Bloqueo 429 tras 5 fallos (en memoria). Tests `tests/test_auth.py`; suite total 41 en verde.
 - Pendiente: confirmar claims/roles reales de Spring, HTTPS, CORS ([[Pendientes]]).
+- **Recargas y donaciones:** `GET /api/recargas/mias` filtra por el `sub` del token (nadie lee las recargas de otro); `POST /api/recargas` y `POST /api/proyectos/{id}/donar` exigen rol `VOLUNTARIO` y, para donar, participar en el proyecto y tener saldo. Los comprobantes se validan por contenido y el nombre guardado lo genera el servidor. Ver [[Recargas y donaciones]].
