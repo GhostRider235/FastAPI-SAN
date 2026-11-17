@@ -35,7 +35,7 @@ Los datos viven en MongoDB (la base la llena el backend de Spring Boot del proye
 
 ## 2. Puesta en marcha
 
-Requisitos: Python 3.10 o superior (el devcontainer usa 3.12) y una base MongoDB (local o Atlas).
+Requisitos: Python 3.10 o superior (el devcontainer usa 3.12) y una base MongoDB (local o **MongoDB Atlas**, la que usa este proyecto). Los pasos para conectar Atlas están en [Conectar con MongoDB Atlas](#conectar-con-mongodb-atlas).
 
 ```powershell
 cd api-san
@@ -54,8 +54,8 @@ El `.env` está en `.gitignore`: las credenciales no se suben al repositorio. De
 
 | Variable | Defecto | Para qué |
 |---|---|---|
-| `MONGO_URI` | `mongodb://localhost:27017` | Cadena de conexión. Con Atlas: `mongodb+srv://USUARIO:PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority` (si la contraseña tiene `@ : / #`, codifícalos: `@` → `%40`) |
-| `DB_NAME` | `social_action_network` | Nombre exacto de la base |
+| `MONGO_URI` | `mongodb://localhost:27017` | Cadena de conexión. Con **Atlas**: `mongodb+srv://USUARIO:PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority`. Local: `mongodb://localhost:27017`. Si la contraseña tiene `@ : / # ?`, codifícalos (`@` → `%40`, `:` → `%3A`, `/` → `%2F`, `#` → `%23`, `?` → `%3F`) |
+| `DB_NAME` | `social_action_network` | Nombre exacto de la base dentro del cluster de Atlas |
 | `JWT_SECRET` | *(vacío)* | **Obligatorio.** Secreto con el que se firman y validan los tokens. Sin él la API responde `503`. Genera uno con `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `JWT_ALGORITHM` | `HS256` | Algoritmo de firma |
 | `JWT_ISSUER` | *(vacío)* | Si lo defines, el token debe traer ese emisor (`iss`) |
@@ -65,6 +65,63 @@ El `.env` está en `.gitignore`: las credenciales no se suben al repositorio. De
 | `COMPROBANTES_DIR` | `api-san/uploads/comprobantes` | Carpeta donde se guardan los comprobantes de recarga (no se versiona) |
 | `COMPROBANTE_MAX_BYTES` | `5242880` (5 MB) | Tamaño máximo de un comprobante |
 | `RECARGA_MONTO_MAX` | `10000000` | Monto máximo por recarga y por donación |
+
+### Conectar con MongoDB Atlas
+
+La API no necesita cambios de código: `app/config/database.py` lee `MONGO_URI` y `DB_NAME` del entorno, así que conectar una base distinta es solo configuración. Los nombres exactos de los botones pueden variar un poco en el panel de Atlas.
+
+> **Historial:** el proyecto probó primero el add-on de MongoDB de Clever Cloud, pero este corre **MongoDB 4.0.3**, que las versiones actuales de `pymongo` y de MongoDB Compass ya no soportan. Se pasó a Atlas (servidor siempre actual) para evitar fijar versiones antiguas del driver.
+
+**1. Crear el cluster y el usuario.** En <https://cloud.mongodb.com> crea un proyecto y un cluster gratuito (M0). En **Database Access** crea un usuario de base de datos con contraseña (será el de la URI; no es tu cuenta de Atlas) y permisos de lectura y escritura.
+
+**2. Permitir la conexión.** En **Network Access** agrega la IP desde la que se conecta la API. Para desarrollar, **Add current IP address**. Para un hosting sin IP fija (como Render gratis), `0.0.0.0/0` (cualquier IP): úsalo solo con una contraseña larga y aleatoria.
+
+**3. Copiar la URI.** En **Database → Connect → Drivers** copia la cadena `mongodb+srv://USUARIO:<password>@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority` y reemplaza `<password>` por la contraseña real.
+
+**4. Poner los datos en `api-san/.env`** (el archivo no se sube a git):
+
+```env
+MONGO_URI=mongodb+srv://USUARIO:PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
+DB_NAME=NOMBRE_DE_LA_BASE
+```
+
+`DB_NAME` es el nombre de la base dentro del cluster (en Atlas se crea sola al escribir el primer documento; usa el mismo nombre que ya tengan tus datos). Si la contraseña tiene caracteres especiales (`@ : / # ?`), codifícalos como se indica en la tabla de arriba.
+
+**5. Comprobar que conecta** (no imprime la URI ni la contraseña):
+
+```powershell
+cd api-san
+.venv\Scripts\Activate.ps1
+python -c "from app.config.database import client, db; client.admin.command('ping'); print('Conexión OK. Colecciones:', sorted(db.list_collection_names()))"
+```
+
+- `Conexión OK` con una lista de colecciones: todo bien.
+- `ServerSelectionTimeoutError` (tarda unos 5 s): tu IP no está permitida en **Network Access**, o tu red bloquea la conexión. También puede ser un `mongodb+srv` que tu red no resuelve; prueba desde otra red.
+- `Authentication failed`: usuario o contraseña equivocados, o caracteres especiales sin codificar.
+- `Conexión OK` pero lista vacía: `DB_NAME` no es la base que tiene los datos, o la base aún está vacía.
+
+**6. Revisar que las colecciones coinciden** con las que usa la API (`fundaciones`, `proyectos`, `usuarios`, `voluntarios`, `donaciones`, `horas`, `recargas`; ver sección 5). Si los datos vienen de otro origen y los nombres o formatos difieren, mira `scripts/normalizar_registros.py` en la sección de gestión de la base. Con datos incompatibles la API responde con ceros y listas vacías, sin error.
+
+**7. Arrancar y probar la API:**
+
+```powershell
+uvicorn main:app --reload
+curl http://127.0.0.1:8000/
+curl -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"admin@san.com\",\"password\":\"TU_CLAVE\"}"
+```
+
+Si el login responde `503` con "No se pudo conectar a la base de datos", la conexión falla (revisa el paso 5); si responde `503` por autenticación, falta `JWT_SECRET`. Si la base está vacía, crea cuentas con `python -m scripts.crear_usuario` o `python -m scripts.crear_cuentas_demo`.
+
+**8. Al desplegar**, configura estas mismas variables en el panel de la plataforma donde corra la API (ver «Del `.env` a variables de entorno en el despliegue»); el `.env` no se sube. Recuerda permitir en **Network Access** la IP del servidor.
+
+**Ver y cargar datos.** **MongoDB Compass** (gratis) se conecta con la misma `MONGO_URI`; permite explorar colecciones y usar **Add data → Import JSON or CSV file**. También puedes usar `mongoimport` o `mongosh`, y en el sitio web de Atlas, **Browse Collections**. Al importar JSON, las fechas deben ir como `{"$date": "..."}` y las referencias (`fundacionId`, `usuarioId`) como texto.
+
+**Límites y recomendaciones del plan gratuito (M0)**
+
+- El cluster M0 tiene un límite de almacenamiento (512 MB) y de conexiones simultáneas; revisa los números vigentes en tu panel de Atlas. Cada proceso de `uvicorn` abre su propio pool: si te quedas sin conexiones, agrega `maxPoolSize=10` a la URI y no uses varios workers.
+- Haz respaldos antes de tocar datos reales: `mongodump --uri="<URI>" --out=respaldo` (requiere las MongoDB Database Tools).
+- Si la contraseña de la base se filtró alguna vez (chat, captura, commit), cámbiala en **Database Access** y actualiza `MONGO_URI`; borrar el mensaje o el commit no basta.
+- Para mover datos desde otra base (por ejemplo la de Clever Cloud): `mongodump` de la base origen, `mongorestore` en Atlas y cambiar `MONGO_URI` y `DB_NAME`; el código no cambia.
 
 ### Primer uso con seguridad
 
@@ -387,7 +444,7 @@ El `.env` es solo para tu computador: `python-dotenv` lo lee al arrancar y lo vu
 | Variable | Qué es | Dónde ponerla al desplegar |
 |---|---|---|
 | `MONGO_URI` | Cadena de MongoDB Atlas (`mongodb+srv://…`) | Render → *Environment* → *Add Environment Variable* |
-| `DB_NAME` | Nombre de la base (`registros`) | ídem |
+| `DB_NAME` | Nombre de la base en Atlas | ídem |
 | `JWT_SECRET` | Clave que firma los tokens; **distinta** a la de desarrollo, larga y aleatoria | ídem (genérala con `python -c "import secrets;print(secrets.token_urlsafe(48))"`) |
 
 Pasos en Render: *New → Web Service* (repo de la API) → *Environment* → agrega las tres variables → *Deploy*. En GitHub Actions (APK) el equivalente son los *Secrets* del repositorio (*Settings → Secrets and variables → Actions*). Reglas: nunca pongas valores reales en el README, en commits ni en capturas; si una clave se filtró, **cámbiala** (borrar el commit no basta). Verificación: `GET /api/auth/me` sin token responde `401` y un login válido devuelve `access_token`; si falta `JWT_SECRET` el login responde `503`.
@@ -655,6 +712,9 @@ Aparece automáticamente en `/docs` y hereda la seguridad del router (`ADMIN`). 
 | `ModuleNotFoundError: No module named 'pymongo'` (traceback largo con `SpawnProcess-1`) | Las dependencias no están instaladas en el `.venv`. El error real es la **última línea**; lo demás es la cadena interna de uvicorn. Activa el venv y corre `pip install -r requirements-dev.txt` |
 | `No matching distribution found for requeriments-dev.txt` | Faltó `-r` o el nombre está mal escrito. Es `pip install -r requirements-dev.txt` |
 | Todo responde `503` | Falta `JWT_SECRET` en `.env`, o no hay conexión a Mongo (revisa `MONGO_URI`) |
+| `ServerSelectionTimeoutError` o `Authentication failed` al conectar con Atlas | Tu IP no está en **Network Access**, usuario o contraseña mal copiados, o caracteres especiales sin codificar en la contraseña. Sigue «Conectar con MongoDB Atlas», paso 5 |
+| `reports wire version 7, but this version of PyMongo requires at least 9` | La base a la que apunta `MONGO_URI` es un MongoDB 4.0 (por ejemplo el add-on de Clever Cloud) y `pymongo` es demasiado nuevo. Usa Atlas, o fija `pymongo==4.12.1` solo si debes seguir en un servidor 4.0 |
+| `Too many connections` o conexiones rechazadas en Atlas | Se agotó el límite de conexiones del plan: agrega `maxPoolSize=10` a la URI y usa un solo worker |
 | Todo responde `401` | Falta la cabecera `Authorization: Bearer <token>`, o el token expiró o se firmó con otro secreto |
 | Los dashboards devuelven ceros y listas vacías | Los nombres de colección o `DB_NAME` no coinciden con tu base (ver sección 5) |
 | `429` en el login | Superaste los intentos fallidos; espera la ventana o reinicia el servidor en desarrollo |

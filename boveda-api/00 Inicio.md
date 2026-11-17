@@ -13,6 +13,7 @@ API en **FastAPI** + **MongoDB** que alimenta 3 dashboards de una app móvil (da
 - [[Modelo J48]] — algoritmo, métricas
 - [[Dataset proyectos_exito_san]]
 - [[Configuracion y ejecucion]] — .env, uvicorn, devcontainer
+- [[Conexion Atlas]] — conectar la API a MongoDB Atlas
 - [[Seguridad JWT]] — autenticación y roles
 - [[Pruebas]]
 - [[Error ModuleNotFoundError pymongo]] — error de terminal explicado
