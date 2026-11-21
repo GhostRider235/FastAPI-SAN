@@ -86,10 +86,15 @@ def test_mi_fundacion(client):
         {"estado": "PAUSADO", "cantidad": 1},
         {"estado": "COMPLETADO", "cantidad": 1},
     ]
-    assert client.get(f"{base}/proyectos").json() == [
-        {"nombre": "Biblioteca", "estado": "EN_CURSO", "avance": 50},
-        {"nombre": "Taller", "estado": "PLANIFICACION", "avance": 0},
+    proyectos = client.get(f"{base}/proyectos").json()
+    # Lo de siempre (nombre, estado, avance)...
+    assert [(p["nombre"], p["estado"], p["avance"]) for p in proyectos] == [
+        ("Biblioteca", "EN_CURSO", 50),
+        ("Taller", "PLANIFICACION", 0),
     ]
+    # ...y ahora también lo necesario para editarlos o eliminarlos desde la app.
+    assert all(p["id"] for p in proyectos)
+    assert {"descripcion", "fechaInicio", "fechaFin", "recibirDonaciones"} <= set(proyectos[0])
 
 
 def test_mi_actividad(client):

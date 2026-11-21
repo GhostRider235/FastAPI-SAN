@@ -65,6 +65,14 @@ def eliminar_de_usuario(usuario_id):
     return voluntarios.delete_many({"usuarioId": usuario_id}).deleted_count
 
 
+def de_proyecto(proyecto_id):
+    return list(voluntarios.find({"proyectoId": str(proyecto_id)}))
+
+
+def eliminar_de_proyecto(proyecto_id):
+    return voluntarios.delete_many({"proyectoId": str(proyecto_id)}).deleted_count
+
+
 def eliminar_de_fundacion(fundacion_id):
     return voluntarios.delete_many({"fundacionId": fundacion_id}).deleted_count
 

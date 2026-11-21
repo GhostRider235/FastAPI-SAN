@@ -17,7 +17,7 @@ Solo lectura. Docs en `/docs` y `/redoc`. Sin autenticación ([[Pendientes]]).
 |---|---|
 | `/resumen` | fondos, donaciones recibidas, proyectos `EN_CURSO`, usuarios distintos inscritos |
 | `/voluntarios-por-estado` | ACTIVO/PAUSADO/COMPLETADO |
-| `/proyectos` | nombre, estado, `avance` = % de tiempo transcurrido entre `fechaInicio` y `fechaFin` (0..100) |
+| `/proyectos` | `id`, nombre, estado, `avance` = % de tiempo transcurrido entre `fechaInicio` y `fechaFin` (0..100), más `descripcion`, fechas y `recibirDonaciones` |
 
 ## Mi Actividad — `/api/dashboard/voluntario/{id}` (id = usuario)
 | Ruta | Cálculo |
@@ -73,3 +73,8 @@ Cuerpo: `nombre`, `correo`, `password`, `descripcion`, `contacto`, `ubicacion`. 
 
 ## Crear un proyecto — `POST /api/fundacion/{id}/proyectos` (ADMIN o la FUNDACION dueña)
 Cuerpo: `nombre` (2–100), `descripcion` (10–1000), `fechaInicio` y `fechaFin` (`aaaa-mm-dd`, el fin no puede ser anterior al inicio) y `recibirDonaciones` (por defecto `true`). Crea el proyecto en estado `ACTIVO` (el que cuentan los dashboards), con `voluntariosIds` vacío. `201` con `{id, nombre, descripcion, estado, fechaInicio, fechaFin, recibirDonaciones, avance}`. `409` si la fundación ya tiene un proyecto con ese nombre (sin distinguir mayúsculas; otra fundación sí puede repetirlo), `403` si no es la dueña (ni admin), `404` si la fundación no existe, `422` si los datos no valen. Código: `gestion_fundacion_routes.py` → `fundacion_controller.crear_proyecto()` → `proyecto_model.crear()`. Pruebas: `tests/test_crear_proyecto.py` (14).
+
+## Editar y eliminar proyectos — `/api/fundacion/{id}/proyectos/{proyecto_id}` (ADMIN o la FUNDACION dueña)
+- `PUT`: mismos campos que crear + `estado` opcional (`ACTIVO`, `PAUSADO` o `TERMINADO`). `409` si el nombre es de otro proyecto de la fundación (el propio sí se puede conservar); `404` si el proyecto no existe **o es de otra fundación**; `422` datos inválidos. `TERMINADO` cierra el proyecto: `POST /api/proyectos/{id}/asociarse` responde `400` y no se puede donar.
+- `DELETE`: borra el proyecto y las participaciones de voluntarios en él (baja `cantidadVoluntarios` por las que contaban: `ACTIVO`, `PAUSADO`, `COMPLETADO`); **las donaciones se conservan**. `{eliminado, participacionesEliminadas}`.
+Código: `fundacion_controller.editar_proyecto()` y `eliminar_proyecto()`, `proyecto_model.actualizar()`/`eliminar()`, `voluntario_model.eliminar_de_proyecto()`. Pruebas: `tests/test_editar_eliminar_proyecto.py` (14).

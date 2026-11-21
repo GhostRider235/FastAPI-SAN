@@ -24,10 +24,22 @@ def crear(documento):
     return proyectos.insert_one(documento).inserted_id
 
 
-def existe_nombre(fundacion_id, nombre):
-    """¿La fundación ya tiene un proyecto con ese nombre (sin distinguir mayúsculas)?"""
+def existe_nombre(fundacion_id, nombre, excepto=None):
+    """¿La fundación ya tiene un proyecto con ese nombre (sin distinguir mayúsculas)?
+    `excepto` es el id de un proyecto que no cuenta (el que se está editando)."""
     patron = {"$regex": f"^{re.escape(nombre)}$", "$options": "i"}
-    return proyectos.count_documents({"fundacionId": fundacion_id, "nombre": patron}) > 0
+    filtro = {"fundacionId": fundacion_id, "nombre": patron}
+    if excepto is not None:
+        filtro["_id"] = {"$ne": clave(excepto)}
+    return proyectos.count_documents(filtro) > 0
+
+
+def actualizar(proyecto_id, cambios):
+    proyectos.update_one({"_id": clave(proyecto_id)}, {"$set": cambios})
+
+
+def eliminar(proyecto_id):
+    proyectos.delete_one({"_id": clave(proyecto_id)})
 
 
 def por_ids(ids):

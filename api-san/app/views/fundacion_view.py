@@ -42,4 +42,14 @@ def proyecto_creado_view(proyecto, avance):
 
 
 def proyecto_view(proyecto, avance):
-    return {"nombre": proyecto["nombre"], "estado": proyecto.get("estado"), "avance": avance}
+    # `id` y los datos de edición se suman a lo de siempre (nombre, estado, avance).
+    return {
+        "id": str(proyecto["_id"]),
+        "nombre": proyecto["nombre"],
+        "estado": proyecto.get("estado"),
+        "avance": avance,
+        "descripcion": proyecto.get("descripcion") or None,
+        "fechaInicio": _fecha(proyecto.get("fechaInicio")),
+        "fechaFin": _fecha(proyecto.get("fechaFin")),
+        "recibirDonaciones": bool(proyecto.get("recibirDonaciones")),
+    }
