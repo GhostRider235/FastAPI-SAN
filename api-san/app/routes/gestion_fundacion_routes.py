@@ -1,4 +1,7 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.controllers import fundacion_controller as controller
 from app.security import requiere_fundacion
@@ -6,6 +9,28 @@ from app.security import requiere_fundacion
 # Acciones de la fundación sobre sus voluntarios. Solo la propia fundación
 # (o un ADMIN) puede usarlas: `requiere_fundacion` compara el `{id}` de la URL.
 router = APIRouter(prefix="/api/fundacion", tags=["Gestión de la fundación"], dependencies=[Depends(requiere_fundacion)])
+
+
+class NuevoProyecto(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    nombre: str = Field(min_length=2, max_length=100, examples=["Biblioteca comunitaria"])
+    descripcion: str = Field(min_length=10, max_length=1000, examples=["Libros y refuerzo escolar para niños del barrio."])
+    fecha_inicio: date = Field(alias="fechaInicio", examples=["2026-12-01"])
+    fecha_fin: date = Field(alias="fechaFin", examples=["2027-03-01"])
+    recibir_donaciones: bool = Field(True, alias="recibirDonaciones")
+
+    @model_validator(mode="after")
+    def _fechas_en_orden(self):
+        if self.fecha_fin < self.fecha_inicio:
+            raise ValueError("La fecha de fin no puede ser anterior a la de inicio")
+        return self
+
+
+@router.post("/{id}/proyectos", status_code=201)
+def crear_proyecto(id: str, datos: NuevoProyecto):
+    """Crea un proyecto ACTIVO de la fundación `{id}` (solo ella o un ADMIN)."""
+    return controller.crear_proyecto(id, datos.model_dump())
 
 
 @router.put("/{id}/voluntarios/{voluntario_id}/aceptar")

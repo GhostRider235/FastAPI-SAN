@@ -24,5 +24,22 @@ def voluntario_view(participacion, usuario, proyecto, estado):
     }
 
 
+def _fecha(valor):
+    return valor.date().isoformat() if hasattr(valor, "date") else None
+
+
+def proyecto_creado_view(proyecto, avance):
+    return {
+        "id": str(proyecto["_id"]),
+        "nombre": proyecto["nombre"],
+        "descripcion": proyecto.get("descripcion"),
+        "estado": proyecto.get("estado"),
+        "fechaInicio": _fecha(proyecto.get("fechaInicio")),
+        "fechaFin": _fecha(proyecto.get("fechaFin")),
+        "recibirDonaciones": bool(proyecto.get("recibirDonaciones")),
+        "avance": avance,
+    }
+
+
 def proyecto_view(proyecto, avance):
     return {"nombre": proyecto["nombre"], "estado": proyecto.get("estado"), "avance": avance}

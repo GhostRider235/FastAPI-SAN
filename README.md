@@ -251,6 +251,13 @@ El voluntario necesitaba ver y hacer recargas y donar a sus proyectos, y la API 
 
 Detalle y reglas en [Recargas, saldo y donaciones](#recargas-saldo-y-donaciones--apirecargas-y-donar). Verificado con 109 pruebas y con peticiones reales (recargar → aprobar → donar) contra una base temporal.
 
+### Paso 13 — Registro de fundación y creación de proyectos
+
+1. `POST /api/auth/register-fundacion` (público): la fundación se registra y queda `PENDIENTE`, **sin token**; el login responde `403` hasta que un administrador la apruebe. De paso se corrigió que `POST /api/auth/register` aceptara el correo de una fundación (el login busca primero entre usuarios y la dejaba sin acceso): ahora el correo es único entre usuarios y fundaciones.
+2. `POST /api/fundacion/{id}/proyectos` (la fundación dueña o un ADMIN): crea un proyecto `ACTIVO` con nombre, descripción, fechas y `recibirDonaciones`; el nombre no se repite dentro de la misma fundación (`409`). Aparece enseguida en el panel de la fundación y en el catálogo `GET /api/proyectos`.
+
+Código: `auth_controller.registrar_fundacion()`, `fundacion_controller.crear_proyecto()`, `proyecto_model.crear()` y `existe_nombre()`. Verificado con 134 pruebas y con peticiones reales contra una base temporal.
+
 ## 5. Arquitectura y cómo viaja una petición
 
 ```
@@ -419,11 +426,12 @@ Ciclo del dinero: `POST /api/recargas` (pendiente) → el admin aprueba y el sal
 | `429` | Demasiados intentos de login fallidos |
 | `503` | Sin conexión a Mongo, o falta `JWT_SECRET` |
 
-### Voluntarios de la fundación (lista, aceptar y rechazar)
+### Gestión de la fundación (crear proyectos, y voluntarios: lista, aceptar y rechazar)
 
 | Método | Ruta | Quién | Qué hace |
 |---|---|---|---|
 | GET | `/api/dashboard/fundacion/{id}/voluntarios` | ADMIN o la FUNDACION dueña | Lista `{id, usuarioId, nombre, email, telefono, proyecto, estado, fecha}`, pendientes primero |
+| POST | `/api/fundacion/{id}/proyectos` | ADMIN o la FUNDACION dueña | **Crea un proyecto** `ACTIVO`: `nombre` (2–100), `descripcion` (10–1000), `fechaInicio` y `fechaFin` (`aaaa-mm-dd`, fin ≥ inicio), `recibirDonaciones` (por defecto `true`). `201`; `409` si ya tiene un proyecto con ese nombre; `422` datos inválidos |
 | PUT | `/api/fundacion/{id}/voluntarios/{vid}/aceptar` | ADMIN o la FUNDACION dueña | Estado `ACTIVO` (idempotente) |
 | PUT | `/api/fundacion/{id}/voluntarios/{vid}/rechazar` | ADMIN o la FUNDACION dueña | Estado `RECHAZADO` (idempotente) |
 
@@ -666,7 +674,7 @@ cd api-san
 pytest
 ```
 
-**120 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**134 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
@@ -677,6 +685,7 @@ pytest
 | `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
 | `tests/test_recargas_propias.py` | 6 | `GET /api/recargas/mias` y `POST /api/recargas`: solo las del usuario, comprobante PDF/PNG/JPG reconocido por su contenido, archivo falso, tamaño, monto, tipo de pago y permisos |
 | `tests/test_donar.py` | 20 | Donar descuenta saldo y suma fondos, solo si participa, proyecto cerrado o sin donaciones, saldo insuficiente, deshacer si falla, aprobar recargas acredita (una vez) y no se puede quitar si ya se gastó, flujo completo, datos del catálogo para la IA y `mover_dinero` ante cambios simultáneos |
+| `tests/test_crear_proyecto.py` | 14 | Crear proyectos: queda `ACTIVO`, aparece en el panel y en el catálogo, nombre repetido solo dentro de la misma fundación, permisos (fundación ajena, voluntario, sin token, admin), fechas y campos inválidos |
 | `tests/test_registro_fundacion.py` | 11 | Registro de fundación: queda pendiente y sin token, no entra hasta que el admin la aprueba, correo repetido entre usuarios y fundaciones, validación de cada campo |
 | `tests/test_auth.py` | 23 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos y **cuentas de Spring Boot** (BCrypt) |
 
