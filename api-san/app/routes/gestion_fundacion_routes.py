@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -25,6 +26,24 @@ class NuevoProyecto(BaseModel):
         if self.fecha_fin < self.fecha_inicio:
             raise ValueError("La fecha de fin no puede ser anterior a la de inicio")
         return self
+
+
+class EditarProyecto(NuevoProyecto):
+    """Como al crear, más el estado (opcional): `TERMINADO` cierra el proyecto a nuevos voluntarios y donaciones."""
+
+    estado: Literal["ACTIVO", "PAUSADO", "TERMINADO"] | None = None
+
+
+@router.put("/{id}/proyectos/{proyecto_id}")
+def editar_proyecto(id: str, proyecto_id: str, datos: EditarProyecto):
+    """Edita un proyecto de la fundación `{id}` (solo ella o un ADMIN)."""
+    return controller.editar_proyecto(id, proyecto_id, datos.model_dump())
+
+
+@router.delete("/{id}/proyectos/{proyecto_id}")
+def eliminar_proyecto(id: str, proyecto_id: str):
+    """Elimina el proyecto y las participaciones de voluntarios en él; las donaciones se conservan."""
+    return controller.eliminar_proyecto(id, proyecto_id)
 
 
 @router.post("/{id}/proyectos", status_code=201)

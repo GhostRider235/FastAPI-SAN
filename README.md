@@ -256,7 +256,8 @@ Detalle y reglas en [Recargas, saldo y donaciones](#recargas-saldo-y-donaciones-
 1. `POST /api/auth/register-fundacion` (público): la fundación se registra y queda `PENDIENTE`, **sin token**; el login responde `403` hasta que un administrador la apruebe. De paso se corrigió que `POST /api/auth/register` aceptara el correo de una fundación (el login busca primero entre usuarios y la dejaba sin acceso): ahora el correo es único entre usuarios y fundaciones.
 2. `POST /api/fundacion/{id}/proyectos` (la fundación dueña o un ADMIN): crea un proyecto `ACTIVO` con nombre, descripción, fechas y `recibirDonaciones`; el nombre no se repite dentro de la misma fundación (`409`). Aparece enseguida en el panel de la fundación y en el catálogo `GET /api/proyectos`.
 
-Código: `auth_controller.registrar_fundacion()`, `fundacion_controller.crear_proyecto()`, `proyecto_model.crear()` y `existe_nombre()`. Verificado con 134 pruebas y con peticiones reales contra una base temporal.
+Código: `auth_controller.registrar_fundacion()`, `fundacion_controller.crear_proyecto()`, `proyecto_model.crear()` y `existe_nombre()`. Verificado con peticiones reales contra una base temporal.
+3. `PUT` y `DELETE /api/fundacion/{id}/proyectos/{pid}`: la fundación edita (incluido el estado, `TERMINADO` cierra el proyecto) y elimina sus proyectos. Eliminar borra también las participaciones y deja intactas las donaciones. Un proyecto de otra fundación da `404`. `GET /api/dashboard/fundacion/{id}/proyectos` ahora devuelve `id` y los datos de edición. Verificado con 148 pruebas.
 
 ## 5. Arquitectura y cómo viaja una petición
 
@@ -356,7 +357,7 @@ Todos exigen `Authorization: Bearer <token>` salvo `GET /` y los de `/api/auth/r
 |---|---|
 | `GET /resumen` | `fondosRecaudados`: `Fundacion.fondos` · `donacionesRecibidas`: donaciones con ese `fundacionId` · `proyectosActivos`: proyectos `EN_CURSO` · `voluntariosInscritos`: usuarios distintos en `Voluntario` |
 | `GET /voluntarios-por-estado` | Conteo de `Voluntario` por estado (`ACTIVO`, `PAUSADO`, `COMPLETADO`) |
-| `GET /proyectos` | Nombre, estado y `avance` de cada proyecto |
+| `GET /proyectos` | `id`, nombre, estado y `avance` de cada proyecto, más `descripcion`, `fechaInicio`, `fechaFin` y `recibirDonaciones` (lo necesario para editarlo) |
 
 `avance` no existe en el modelo; se calcula con las fechas: porcentaje de tiempo transcurrido entre `fechaInicio` y `fechaFin` (0 si no ha empezado, 100 si ya terminó).
 
@@ -426,12 +427,14 @@ Ciclo del dinero: `POST /api/recargas` (pendiente) → el admin aprueba y el sal
 | `429` | Demasiados intentos de login fallidos |
 | `503` | Sin conexión a Mongo, o falta `JWT_SECRET` |
 
-### Gestión de la fundación (crear proyectos, y voluntarios: lista, aceptar y rechazar)
+### Gestión de la fundación (crear, editar y eliminar proyectos, y voluntarios: lista, aceptar y rechazar)
 
 | Método | Ruta | Quién | Qué hace |
 |---|---|---|---|
 | GET | `/api/dashboard/fundacion/{id}/voluntarios` | ADMIN o la FUNDACION dueña | Lista `{id, usuarioId, nombre, email, telefono, proyecto, estado, fecha}`, pendientes primero |
 | POST | `/api/fundacion/{id}/proyectos` | ADMIN o la FUNDACION dueña | **Crea un proyecto** `ACTIVO`: `nombre` (2–100), `descripcion` (10–1000), `fechaInicio` y `fechaFin` (`aaaa-mm-dd`, fin ≥ inicio), `recibirDonaciones` (por defecto `true`). `201`; `409` si ya tiene un proyecto con ese nombre; `422` datos inválidos |
+| PUT | `/api/fundacion/{id}/proyectos/{pid}` | ADMIN o la FUNDACION dueña | **Edita un proyecto**: los mismos campos que al crear, más `estado` opcional (`ACTIVO`, `PAUSADO` o `TERMINADO`). `200`; `409` si el nombre es de otro proyecto de la fundación; `404` si no existe o es de otra fundación; `422` datos inválidos |
+| DELETE | `/api/fundacion/{id}/proyectos/{pid}` | ADMIN o la FUNDACION dueña | **Elimina el proyecto** y las participaciones de voluntarios en él (ajusta `cantidadVoluntarios`); **las donaciones se conservan**. `{eliminado, participacionesEliminadas}`; `404` si no existe o es de otra fundación |
 | PUT | `/api/fundacion/{id}/voluntarios/{vid}/aceptar` | ADMIN o la FUNDACION dueña | Estado `ACTIVO` (idempotente) |
 | PUT | `/api/fundacion/{id}/voluntarios/{vid}/rechazar` | ADMIN o la FUNDACION dueña | Estado `RECHAZADO` (idempotente) |
 
@@ -674,7 +677,7 @@ cd api-san
 pytest
 ```
 
-**134 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**148 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
@@ -685,6 +688,7 @@ pytest
 | `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
 | `tests/test_recargas_propias.py` | 6 | `GET /api/recargas/mias` y `POST /api/recargas`: solo las del usuario, comprobante PDF/PNG/JPG reconocido por su contenido, archivo falso, tamaño, monto, tipo de pago y permisos |
 | `tests/test_donar.py` | 20 | Donar descuenta saldo y suma fondos, solo si participa, proyecto cerrado o sin donaciones, saldo insuficiente, deshacer si falla, aprobar recargas acredita (una vez) y no se puede quitar si ya se gastó, flujo completo, datos del catálogo para la IA y `mover_dinero` ante cambios simultáneos |
+| `tests/test_editar_eliminar_proyecto.py` | 14 | Editar y eliminar proyectos: cambia los datos y se ve en el panel y el catálogo, terminar cierra el proyecto, nombre propio o repetido, estados antiguos, eliminar borra participaciones y conserva donaciones, contador de voluntarios, permisos y proyectos de otra fundación (404) |
 | `tests/test_crear_proyecto.py` | 14 | Crear proyectos: queda `ACTIVO`, aparece en el panel y en el catálogo, nombre repetido solo dentro de la misma fundación, permisos (fundación ajena, voluntario, sin token, admin), fechas y campos inválidos |
 | `tests/test_registro_fundacion.py` | 11 | Registro de fundación: queda pendiente y sin token, no entra hasta que el admin la aprueba, correo repetido entre usuarios y fundaciones, validación de cada campo |
 | `tests/test_auth.py` | 23 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos y **cuentas de Spring Boot** (BCrypt) |

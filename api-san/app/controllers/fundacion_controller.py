@@ -57,13 +57,60 @@ def proyectos(fundacion_id):
     ]
 
 
-def crear_proyecto(fundacion_id, datos):
-    """La fundación (o un ADMIN) crea un proyecto ACTIVO. No puede repetir el nombre de otro suyo."""
-    _fundacion(fundacion_id)
+def _textos_validos(datos):
     nombre = datos["nombre"].strip()
     descripcion = datos["descripcion"].strip()
     if len(nombre) < 2 or len(descripcion) < 10:
         raise HTTPException(status_code=422, detail="El nombre y la descripción no pueden estar vacíos")
+    return nombre, descripcion
+
+
+def _proyecto_de(fundacion_id, proyecto_id):
+    """El proyecto, solo si existe y es de esa fundación (si no, 404: no se revela si es de otra)."""
+    _fundacion(fundacion_id)
+    proyecto = proyecto_model.buscar(proyecto_id)
+    if proyecto is None or str(proyecto.get("fundacionId")) != str(fundacion_id):
+        raise HTTPException(status_code=404, detail="Proyecto no encontrado")
+    return proyecto
+
+
+def editar_proyecto(fundacion_id, proyecto_id, datos):
+    """La fundación (o un ADMIN) edita un proyecto suyo. `estado` (ACTIVO, PAUSADO o TERMINADO) es opcional."""
+    proyecto = _proyecto_de(fundacion_id, proyecto_id)
+    nombre, descripcion = _textos_validos(datos)
+    if proyecto_model.existe_nombre(fundacion_id, nombre, excepto=proyecto_id):
+        raise HTTPException(status_code=409, detail="Ya tienes un proyecto con ese nombre")
+    cambios = {
+        "nombre": nombre,
+        "descripcion": descripcion,
+        "fechaInicio": datetime.combine(datos["fecha_inicio"], time.min),
+        "fechaFin": datetime.combine(datos["fecha_fin"], time.min),
+        "recibirDonaciones": bool(datos["recibir_donaciones"]),
+    }
+    if datos.get("estado"):
+        cambios["estado"] = datos["estado"]
+    proyecto_model.actualizar(proyecto_id, cambios)
+    proyecto.update(cambios)
+    return fundacion_view.proyecto_creado_view(proyecto, _avance(proyecto))
+
+
+def eliminar_proyecto(fundacion_id, proyecto_id):
+    """Elimina un proyecto de la fundación y las participaciones de voluntarios en él.
+    Las donaciones se conservan: son historial de dinero de los donantes."""
+    _proyecto_de(fundacion_id, proyecto_id)
+    participaciones = voluntario_model.de_proyecto(proyecto_id)
+    contaban = sum(1 for p in participaciones if voluntario_model.normalizar_estado(p.get("estado")) in CONTADOS)
+    voluntario_model.eliminar_de_proyecto(proyecto_id)
+    proyecto_model.eliminar(proyecto_id)
+    if contaban:
+        fundacion_model.sumar_voluntarios(fundacion_id, -contaban)
+    return {"eliminado": True, "participacionesEliminadas": len(participaciones)}
+
+
+def crear_proyecto(fundacion_id, datos):
+    """La fundación (o un ADMIN) crea un proyecto ACTIVO. No puede repetir el nombre de otro suyo."""
+    _fundacion(fundacion_id)
+    nombre, descripcion = _textos_validos(datos)
     if proyecto_model.existe_nombre(fundacion_id, nombre):
         raise HTTPException(status_code=409, detail="Ya tienes un proyecto con ese nombre")
     proyecto = {
