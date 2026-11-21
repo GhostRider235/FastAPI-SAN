@@ -13,6 +13,15 @@ class Registro(BaseModel):
     password: str = Field(min_length=8, max_length=128, examples=["una-clave-segura"])
 
 
+class RegistroFundacion(BaseModel):
+    nombre: str = Field(min_length=2, max_length=100, examples=["Fundación Manos Unidas"])
+    correo: EmailStr = Field(examples=["contacto@manosunidas.org"])
+    password: str = Field(min_length=8, max_length=128, examples=["una-clave-segura"])
+    descripcion: str = Field(min_length=10, max_length=500, examples=["Apoyamos a niños con refuerzo escolar."])
+    contacto: str = Field(min_length=3, max_length=60, examples=["3001234567"])
+    ubicacion: str = Field(min_length=2, max_length=150, examples=["Cartagena, Bolívar"])
+
+
 class Login(BaseModel):
     email: EmailStr = Field(examples=["ana@correo.com"])
     password: str = Field(min_length=1, max_length=128)
@@ -21,6 +30,12 @@ class Login(BaseModel):
 @router.post("/register", status_code=201)
 def registrar(datos: Registro):
     return controller.registrar(datos.model_dump())
+
+
+@router.post("/register-fundacion", status_code=201)
+def registrar_fundacion(datos: RegistroFundacion):
+    """Solicita el alta de una fundación: queda PENDIENTE hasta que un administrador la apruebe. No devuelve token."""
+    return controller.registrar_fundacion(datos.model_dump())
 
 
 @router.post("/login")

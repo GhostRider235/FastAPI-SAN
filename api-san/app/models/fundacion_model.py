@@ -10,6 +10,11 @@ def buscar(fundacion_id):
     return por_id(fundaciones, fundacion_id)
 
 
+def crear(documento):
+    """Inserta una fundación y devuelve su id."""
+    return fundaciones.insert_one(documento).inserted_id
+
+
 def buscar_por_correo(correo):
     """Las fundaciones del backend Spring Boot inician sesión con su `correo`."""
     return fundaciones.find_one({"correo": {"$regex": f"^{re.escape(correo.strip())}$", "$options": "i"}})
