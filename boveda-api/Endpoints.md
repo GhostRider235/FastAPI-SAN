@@ -70,3 +70,6 @@ Códigos: 404 no existe, 422 parámetro inválido, 503 sin Mongo.
 
 ## Registro de fundación — `POST /api/auth/register-fundacion` (público)
 Cuerpo: `nombre`, `correo`, `password`, `descripcion`, `contacto`, `ubicacion`. Crea la fundación **PENDIENTE** (sin token); el login responde `403` hasta que un admin la apruebe con `PUT /api/admin/fundaciones/{id}/estado`. `409` si el correo ya es de un usuario o de una fundación (también ahora en `POST /api/auth/register`). Ver [[Seguridad JWT]]. Prueba: `tests/test_registro_fundacion.py`.
+
+## Crear un proyecto — `POST /api/fundacion/{id}/proyectos` (ADMIN o la FUNDACION dueña)
+Cuerpo: `nombre` (2–100), `descripcion` (10–1000), `fechaInicio` y `fechaFin` (`aaaa-mm-dd`, el fin no puede ser anterior al inicio) y `recibirDonaciones` (por defecto `true`). Crea el proyecto en estado `ACTIVO` (el que cuentan los dashboards), con `voluntariosIds` vacío. `201` con `{id, nombre, descripcion, estado, fechaInicio, fechaFin, recibirDonaciones, avance}`. `409` si la fundación ya tiene un proyecto con ese nombre (sin distinguir mayúsculas; otra fundación sí puede repetirlo), `403` si no es la dueña (ni admin), `404` si la fundación no existe, `422` si los datos no valen. Código: `gestion_fundacion_routes.py` → `fundacion_controller.crear_proyecto()` → `proyecto_model.crear()`. Pruebas: `tests/test_crear_proyecto.py` (14).

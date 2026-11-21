@@ -1,3 +1,5 @@
+import re
+
 from app.config.database import proyectos
 from app.models.comun import clave, por_id
 
@@ -15,6 +17,17 @@ def por_fundacion(fundacion_id):
 
 def contar_activos(fundacion_id):
     return proyectos.count_documents({"fundacionId": fundacion_id, "estado": {"$in": ESTADOS_ACTIVOS}})
+
+
+def crear(documento):
+    """Inserta un proyecto y devuelve su id."""
+    return proyectos.insert_one(documento).inserted_id
+
+
+def existe_nombre(fundacion_id, nombre):
+    """¿La fundación ya tiene un proyecto con ese nombre (sin distinguir mayúsculas)?"""
+    patron = {"$regex": f"^{re.escape(nombre)}$", "$options": "i"}
+    return proyectos.count_documents({"fundacionId": fundacion_id, "nombre": patron}) > 0
 
 
 def por_ids(ids):

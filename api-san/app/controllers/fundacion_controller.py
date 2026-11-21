@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, time
 
 from fastapi import HTTPException
 
@@ -55,6 +55,30 @@ def proyectos(fundacion_id):
         fundacion_view.proyecto_view(p, _avance(p))
         for p in proyecto_model.por_fundacion(fundacion_id)
     ]
+
+
+def crear_proyecto(fundacion_id, datos):
+    """La fundación (o un ADMIN) crea un proyecto ACTIVO. No puede repetir el nombre de otro suyo."""
+    _fundacion(fundacion_id)
+    nombre = datos["nombre"].strip()
+    descripcion = datos["descripcion"].strip()
+    if len(nombre) < 2 or len(descripcion) < 10:
+        raise HTTPException(status_code=422, detail="El nombre y la descripción no pueden estar vacíos")
+    if proyecto_model.existe_nombre(fundacion_id, nombre):
+        raise HTTPException(status_code=409, detail="Ya tienes un proyecto con ese nombre")
+    proyecto = {
+        "nombre": nombre,
+        "descripcion": descripcion,
+        "fechaInicio": datetime.combine(datos["fecha_inicio"], time.min),
+        "fechaFin": datetime.combine(datos["fecha_fin"], time.min),
+        "fundacionId": fundacion_id,
+        "recibirDonaciones": bool(datos["recibir_donaciones"]),
+        "voluntariosIds": [],
+        "estado": "ACTIVO",
+        "creadoEn": datetime.now(),
+    }
+    proyecto["_id"] = proyecto_model.crear(proyecto)
+    return fundacion_view.proyecto_creado_view(proyecto, _avance(proyecto))
 
 
 def _vistas(docs):
