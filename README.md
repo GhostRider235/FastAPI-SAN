@@ -28,7 +28,7 @@ Proyecto de aula — Ingeniería de Sistemas, semestre 8.
 | **Dashboards** | 11 endpoints `GET` que devuelven datos **ya calculados** para 3 pantallas de la app móvil. Solo leen de MongoDB: no crean ni modifican nada |
 | **Recargas y donaciones** | El voluntario recarga saldo con un comprobante (`POST /api/recargas`), el administrador la aprueba (acredita el saldo) y el voluntario dona a los proyectos en los que participa (`POST /api/proyectos/{id}/donar`). Ver [Recargas, saldo y donaciones](#recargas-saldo-y-donaciones--apirecargas-y-donar) |
 | **Predicción** | `POST /api/prediccion/exito-proyecto`: dice si un proyecto será exitoso (`SI`/`NO`), con probabilidad y la regla del árbol que se aplicó |
-| **Autenticación** | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`. Emiten y validan JWT |
+| **Autenticación** | `POST /api/auth/register` (voluntario), `POST /api/auth/register-fundacion` (solicitud de fundación, queda `PENDIENTE`), `POST /api/auth/login`, `GET /api/auth/me`. Emiten y validan JWT |
 | **Autorización** | Cada endpoint exige un rol: el admin ve todo, una fundación solo la suya, un voluntario solo lo suyo |
 
 Los datos viven en MongoDB (la base la llena el backend de Spring Boot del proyecto). La API Python es una capa de lectura y cálculo encima de esa base.
@@ -567,7 +567,7 @@ App móvil ──GET + "Authorization: Bearer <JWT>"──▶ API SAN (valida fi
 
 | Endpoints | Quién puede |
 |---|---|
-| `GET /`, `POST /api/auth/register`, `POST /api/auth/login` | Público |
+| `GET /`, `POST /api/auth/register`, `POST /api/auth/register-fundacion`, `POST /api/auth/login` | Público |
 | `GET /api/auth/me` | Cualquier usuario autenticado |
 | `/api/dashboard/admin/*` | Solo `ADMIN` |
 | `/api/dashboard/fundacion/{id}/*` | `ADMIN`, o rol `FUNDACION` cuyo claim `fundacionId` == `{id}` |
@@ -597,7 +597,8 @@ Si Spring usa otros nombres de claim, se cambian en `.env` (`JWT_CLAIM_ROL`, `JW
 
 | Endpoint | Qué hace |
 |---|---|
-| `POST /api/auth/register` | Crea un usuario con rol `VOLUNTARIO` y devuelve el token (201). Campos: `nombre` (2–100), `email` válido, `password` (8–128) |
+| `POST /api/auth/register` | Crea un usuario con rol `VOLUNTARIO` y devuelve el token (201). Campos: `nombre` (2–100), `email` válido, `password` (8–128). `409` si el correo ya es de un usuario **o de una fundación** |
+| `POST /api/auth/register-fundacion` | Solicita el alta de una fundación (201, **sin token**): `nombre` (2–100), `correo`, `password` (8–128), `descripcion` (10–500), `contacto` (3–60), `ubicacion` (2–150). Se guarda `PENDIENTE` con `fondos` en 0 y la contraseña con hash; el login responde `403` hasta que un administrador la apruebe (`PUT /api/admin/fundaciones/{id}/estado`). `409` si el correo ya existe |
 | `POST /api/auth/login` | Valida correo y contraseña y devuelve el token |
 | `GET /api/auth/me` | Perfil del usuario del token |
 
@@ -617,7 +618,7 @@ El `sub` del token es el `_id` del usuario, por eso `/api/dashboard/voluntario/{
 - **Firma y algoritmo**: `jwt.decode(..., algorithms=[JWT_ALGORITHM])` con lista fija; un token `alg=none` o con otro algoritmo se rechaza. `exp` y `sub` son obligatorios.
 - **Falla cerrada**: sin `JWT_SECRET` responde `503`; nunca acepta tokens sin verificar.
 - **Contraseñas**: hash **scrypt** de la biblioteca estándar, sal aleatoria por usuario, comparación en tiempo constante. Formato `scrypt$N$r$p$sal$hash`, así los parámetros pueden subir luego sin invalidar hashes viejos. Nunca se guardan ni se devuelven en texto plano.
-- **Sin escalada de privilegios**: el registro público **ignora** cualquier `rol` o `fundacionId` enviado y siempre crea `VOLUNTARIO`. Los `ADMIN` y `FUNDACION` se crean solo desde el servidor:
+- **Sin escalada de privilegios**: el registro público **ignora** cualquier `rol` o `fundacionId` enviado y siempre crea `VOLUNTARIO`. Una fundación solo puede pedir su alta con `POST /api/auth/register-fundacion`: queda `PENDIENTE`, **no recibe token** y no puede iniciar sesión hasta que un administrador la apruebe. Los `ADMIN` se crean solo desde el servidor (y una cuenta `FUNDACION` ya aprobada también se puede crear así):
   ```powershell
   python -m scripts.crear_usuario --email fund@san.com --nombre "Manos Unidas" --rol FUNDACION --fundacion ID_FUNDACION
   ```
@@ -665,7 +666,7 @@ cd api-san
 pytest
 ```
 
-**109 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**120 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
@@ -676,6 +677,7 @@ pytest
 | `tests/test_seguridad.py` | 16 | Sin token, token basura, firma falsa, expirado, `alg=none`, sin `exp`, roles, datos ajenos, prefijo `ROLE_`, secreto ausente |
 | `tests/test_recargas_propias.py` | 6 | `GET /api/recargas/mias` y `POST /api/recargas`: solo las del usuario, comprobante PDF/PNG/JPG reconocido por su contenido, archivo falso, tamaño, monto, tipo de pago y permisos |
 | `tests/test_donar.py` | 20 | Donar descuenta saldo y suma fondos, solo si participa, proyecto cerrado o sin donaciones, saldo insuficiente, deshacer si falla, aprobar recargas acredita (una vez) y no se puede quitar si ya se gastó, flujo completo, datos del catálogo para la IA y `mover_dinero` ante cambios simultáneos |
+| `tests/test_registro_fundacion.py` | 11 | Registro de fundación: queda pendiente y sin token, no entra hasta que el admin la aprueba, correo repetido entre usuarios y fundaciones, validación de cada campo |
 | `tests/test_auth.py` | 23 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos y **cuentas de Spring Boot** (BCrypt) |
 
 `tests/conftest.py` parchea `MongoClient` con `mongomock`, fija un `JWT_SECRET` de pruebas y entrega un cliente con token `ADMIN` (`client`) y otro sin token (`anonimo`).

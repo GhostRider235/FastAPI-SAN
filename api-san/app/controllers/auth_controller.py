@@ -68,7 +68,9 @@ def registrar(datos):
     """Registro público: siempre crea un VOLUNTARIO. Los roles ADMIN y FUNDACION
     se asignan por otra vía (scripts/crear_usuario.py)."""
     email = datos["email"].lower()
-    if usuario_model.buscar_por_email(email):
+    # También se revisan las fundaciones: el login busca primero entre los usuarios, así que un
+    # voluntario con el correo de una fundación le quitaría el acceso a esa fundación.
+    if usuario_model.buscar_por_email(email) or fundacion_model.buscar_por_correo(email):
         raise HTTPException(409, "Ese correo ya está registrado")
     usuario = {
         "nombre": datos["nombre"],
@@ -83,6 +85,30 @@ def registrar(datos):
     except DuplicateKeyError:
         raise HTTPException(409, "Ese correo ya está registrado") from None
     return _emitir(usuario)
+
+
+def registrar_fundacion(datos):
+    """Registro público de una fundación: queda PENDIENTE y **no recibe token**.
+
+    Hasta que un administrador la apruebe (PUT /api/admin/fundaciones/{id}/estado)
+    el login responde 403. El correo no puede repetirse entre usuarios y fundaciones."""
+    correo = datos["correo"].lower()
+    if usuario_model.buscar_por_email(correo) or fundacion_model.buscar_por_correo(correo):
+        raise HTTPException(409, "Ese correo ya está registrado")
+    fundacion = {
+        "nombre": datos["nombre"].strip(),
+        "correo": correo,
+        "descripcion": datos["descripcion"].strip(),
+        "contacto": datos["contacto"].strip(),
+        "ubicacion": datos["ubicacion"].strip(),
+        "fondos": "0",
+        "cantidadVoluntarios": 0,
+        "estado": "PENDIENTE",
+        "passwordHash": passwords.hashear(datos["password"]),
+        "creadoEn": datetime.now(timezone.utc),
+    }
+    fundacion["_id"] = fundacion_model.crear(fundacion)
+    return auth_view.registro_fundacion_view(fundacion)
 
 
 def _buscar_cuenta(email):

@@ -12,6 +12,15 @@ def usuario_view(usuario):
     }
 
 
+def registro_fundacion_view(fundacion):
+    return {
+        "id": str(fundacion["_id"]),
+        "nombre": fundacion["nombre"],
+        "estado": fundacion["estado"],
+        "mensaje": "Solicitud enviada. Un administrador revisará tu fundación; podrás iniciar sesión cuando sea aprobada.",
+    }
+
+
 def token_view(token, minutos, usuario):
     return {
         "access_token": token,

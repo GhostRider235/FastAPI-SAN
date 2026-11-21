@@ -67,3 +67,6 @@ Códigos: 404 no existe, 422 parámetro inválido, 503 sin Mongo.
 
 > [!info] Catálogo con `miEstado`
 > `GET /api/proyectos` ahora devuelve `id` y `miEstado` (estado del usuario en cada proyecto, `null` si no participa). Asociarse crea la participación en `voluntarios` con `estado: PENDIENTE`; la fundación decide en *Voluntarios* (aceptar/rechazar). Código: `controllers/proyecto_controller.py` (`asociarse`, `desasociarse`).
+
+## Registro de fundación — `POST /api/auth/register-fundacion` (público)
+Cuerpo: `nombre`, `correo`, `password`, `descripcion`, `contacto`, `ubicacion`. Crea la fundación **PENDIENTE** (sin token); el login responde `403` hasta que un admin la apruebe con `PUT /api/admin/fundaciones/{id}/estado`. `409` si el correo ya es de un usuario o de una fundación (también ahora en `POST /api/auth/register`). Ver [[Seguridad JWT]]. Prueba: `tests/test_registro_fundacion.py`.
