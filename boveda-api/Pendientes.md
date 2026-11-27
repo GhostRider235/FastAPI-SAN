@@ -12,3 +12,4 @@ tags: [todo]
 - Falta un endpoint para que el administrador **descargue/vea el comprobante** de una recarga.
 - `ruff` marca `B008` (`Depends` en argumentos) en todas las rutas: es el patrón normal de FastAPI y se ignora a propósito.
 - Las recargas anteriores a la marca `acreditada` no tocan el saldo; si se quisiera acreditarlas habría que decidir cuáles ya las acreditó Spring.
+- **Spring Boot** (ver [[Compatibilidad Spring y FastAPI]]): restringir `/api/data/**` a ADMIN en `SecurityConfig`; que `AdminController`/`RecargaController` no sumen saldo a una recarga ya aprobada.

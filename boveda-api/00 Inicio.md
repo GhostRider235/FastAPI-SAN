@@ -14,6 +14,7 @@ API en **FastAPI** + **MongoDB** que alimenta 3 dashboards de una app móvil (da
 - [[Dataset proyectos_exito_san]]
 - [[Configuracion y ejecucion]] — .env, uvicorn, devcontainer
 - [[Conexion Atlas]] — conectar la API a MongoDB Atlas
+- [[Compatibilidad Spring y FastAPI]] — contrato de datos para que las dos APIs usen la misma base sin errores
 - [[Seguridad JWT]] — autenticación y roles
 - [[Pruebas]]
 - [[Error ModuleNotFoundError pymongo]] — error de terminal explicado

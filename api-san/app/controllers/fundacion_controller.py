@@ -65,6 +65,11 @@ def _textos_validos(datos):
     return nombre, descripcion
 
 
+def _duracion(proyecto):
+    """Días entre fechaInicio y fechaFin (campo `duracion` de Spring)."""
+    return max(0, (proyecto["fechaFin"] - proyecto["fechaInicio"]).days)
+
+
 def _proyecto_de(fundacion_id, proyecto_id):
     """El proyecto, solo si existe y es de esa fundación (si no, 404: no se revela si es de otra)."""
     _fundacion(fundacion_id)
@@ -87,6 +92,7 @@ def editar_proyecto(fundacion_id, proyecto_id, datos):
         "fechaFin": datetime.combine(datos["fecha_fin"], time.min),
         "recibirDonaciones": bool(datos["recibir_donaciones"]),
     }
+    cambios["duracion"] = _duracion(cambios)
     if datos.get("estado"):
         cambios["estado"] = datos["estado"]
     proyecto_model.actualizar(proyecto_id, cambios)
@@ -102,6 +108,7 @@ def eliminar_proyecto(fundacion_id, proyecto_id):
     contaban = sum(1 for p in participaciones if voluntario_model.normalizar_estado(p.get("estado")) in CONTADOS)
     voluntario_model.eliminar_de_proyecto(proyecto_id)
     proyecto_model.eliminar(proyecto_id)
+    fundacion_model.quitar_id(fundacion_id, "proyectoIds", proyecto_id)
     if contaban:
         fundacion_model.sumar_voluntarios(fundacion_id, -contaban)
     return {"eliminado": True, "participacionesEliminadas": len(participaciones)}
@@ -109,7 +116,7 @@ def eliminar_proyecto(fundacion_id, proyecto_id):
 
 def crear_proyecto(fundacion_id, datos):
     """La fundación (o un ADMIN) crea un proyecto ACTIVO. No puede repetir el nombre de otro suyo."""
-    _fundacion(fundacion_id)
+    fundacion = _fundacion(fundacion_id)
     nombre, descripcion = _textos_validos(datos)
     if proyecto_model.existe_nombre(fundacion_id, nombre):
         raise HTTPException(status_code=409, detail="Ya tienes un proyecto con ese nombre")
@@ -122,9 +129,13 @@ def crear_proyecto(fundacion_id, datos):
         "recibirDonaciones": bool(datos["recibir_donaciones"]),
         "voluntariosIds": [],
         "estado": "ACTIVO",
+        # Campos que guarda Spring Boot al crear un proyecto.
+        "nombreFundacion": fundacion.get("nombre"),
         "creadoEn": datetime.now(),
     }
+    proyecto["duracion"] = _duracion(proyecto)
     proyecto["_id"] = proyecto_model.crear(proyecto)
+    fundacion_model.agregar_id(fundacion_id, "proyectoIds", proyecto["_id"])
     return fundacion_view.proyecto_creado_view(proyecto, _avance(proyecto))
 
 

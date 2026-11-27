@@ -71,6 +71,7 @@ def donar(usuario, proyecto_id, monto):
             "fundacionId": str(fundacion["_id"]),
             "nombreUsuario": donante.get("nombre"),
             "correoUsuario": donante.get("email"),
+            "telefonoUsuario": donante.get("telefono"),
             "nombreFundacion": fundacion.get("nombre"),
             "nombreProyecto": proyecto.get("nombre"),
             "estado": "APROBADA",
@@ -82,4 +83,8 @@ def donar(usuario, proyecto_id, monto):
                 mover_dinero(fundaciones_coleccion, fundacion["_id"], "fondos", -monto)
         mover_dinero(usuarios_coleccion, usuario.id, "saldo", monto)
         raise
+    # Listas de ids que mantiene Spring Boot (no afectan al dinero: si fallan, la donación ya quedó).
+    with suppress(Exception):
+        usuarios_coleccion.update_one({"_id": donante["_id"]}, {"$addToSet": {"donacionIds": str(donacion_id)}})
+        fundacion_model.agregar_id(fundacion["_id"], "donacionIds", donacion_id)
     return proyecto_view.donacion_view(donacion_id, proyecto_id, monto, numero(texto_dinero(saldo)))

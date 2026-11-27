@@ -27,6 +27,15 @@ def sumar_voluntarios(fundacion_id, delta):
     fundaciones.update_one({"_id": fundacion["_id"]}, {"$set": {"cantidadVoluntarios": max(0, actual + delta)}})
 
 
+def agregar_id(fundacion_id, campo, valor):
+    """Añade un id a una lista de la fundación (proyectoIds o donacionIds), como hace Spring."""
+    fundaciones.update_one({"_id": clave(fundacion_id)}, {"$addToSet": {campo: str(valor)}})
+
+
+def quitar_id(fundacion_id, campo, valor):
+    fundaciones.update_one({"_id": clave(fundacion_id)}, {"$pull": {campo: str(valor)}})
+
+
 def nombres_por_id(ids):
     return nombres(fundaciones, ids)
 

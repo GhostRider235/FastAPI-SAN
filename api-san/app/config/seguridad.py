@@ -22,3 +22,7 @@ CLAIM_FUNDACION = os.getenv("JWT_CLAIM_FUNDACION", "fundacionId")
 ROL_ADMIN = "ADMIN"
 ROL_FUNDACION = "FUNDACION"
 ROL_VOLUNTARIO = "VOLUNTARIO"
+
+# Cómo se GUARDA el rol de un voluntario en la colección usuarios: "USER", el valor de
+# Spring Boot (allí /usuario/** exige ROLE_USER). En los tokens de esta API sigue siendo VOLUNTARIO.
+ROL_GUARDADO_VOLUNTARIO = "USER"

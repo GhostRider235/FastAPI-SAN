@@ -72,13 +72,19 @@ def registrar(datos):
     # voluntario con el correo de una fundación le quitaría el acceso a esa fundación.
     if usuario_model.buscar_por_email(email) or fundacion_model.buscar_por_correo(email):
         raise HTTPException(409, "Ese correo ya está registrado")
+    ahora = datetime.now(timezone.utc)
+    # Mismos campos y formatos que crea Spring Boot: la cuenta sirve en las dos APIs.
     usuario = {
         "nombre": datos["nombre"],
         "email": email,
-        "passwordHash": passwords.hashear(datos["password"]),
-        "rol": cfg.ROL_VOLUNTARIO,
+        "contrasena": passwords.hashear_bcrypt(datos["password"]),
+        "rol": cfg.ROL_GUARDADO_VOLUNTARIO,
+        "saldo": "0",
+        "fechaRegistro": ahora,
+        "voluntarioIds": [],
+        "donacionIds": [],
         "fundacionId": None,
-        "creadoEn": datetime.now(timezone.utc),
+        "creadoEn": ahora,
     }
     try:
         usuario["_id"] = usuario_model.crear(usuario)
@@ -104,7 +110,11 @@ def registrar_fundacion(datos):
         "fondos": "0",
         "cantidadVoluntarios": 0,
         "estado": "PENDIENTE",
-        "passwordHash": passwords.hashear(datos["password"]),
+        "rol": cfg.ROL_FUNDACION,
+        "logo": None,
+        "proyectoIds": [],
+        "donacionIds": [],
+        "contrasena": passwords.hashear_bcrypt(datos["password"]),
         "creadoEn": datetime.now(timezone.utc),
     }
     fundacion["_id"] = fundacion_model.crear(fundacion)
@@ -123,6 +133,19 @@ def _buscar_cuenta(email):
     return None, None
 
 
+def _migrar_a_bcrypt(cuenta, tipo, password):
+    """Las cuentas antiguas de esta API guardaban scrypt en `passwordHash`, que Spring no sabe
+    verificar. Tras un login correcto se guarda la misma contraseña en BCrypt (`contrasena`) y se
+    borra `passwordHash`, así la cuenta también entra por Spring."""
+    if not cuenta.get("passwordHash"):
+        return
+    coleccion = fundacion_model.fundaciones if tipo == "fundacion" else usuario_model.usuarios
+    coleccion.update_one(
+        {"_id": cuenta["_id"]},
+        {"$set": {"contrasena": passwords.hashear_bcrypt(password)}, "$unset": {"passwordHash": ""}},
+    )
+
+
 def login(email, password, ip):
     email = email.strip().lower()
     clave = (email, ip)
@@ -131,11 +154,15 @@ def login(email, password, ip):
     cuenta, tipo = _buscar_cuenta(email)
     # Si el correo no existe se verifica contra un hash falso para que el tiempo
     # de respuesta sea parecido y no delate qué correos están registrados.
-    valida = passwords.verificar_cuenta(password, cuenta) if cuenta else passwords.verificar(password, passwords.HASH_FALSO)
+    if cuenta:
+        valida = passwords.verificar_cuenta(password, cuenta)
+    else:
+        valida = passwords.verificar_bcrypt(password, passwords.HASH_FALSO_BCRYPT)
     if not cuenta or not valida:
         _fallos[clave].append(time.monotonic())
         raise HTTPException(401, "Correo o contraseña incorrectos", headers={"WWW-Authenticate": "Bearer"})
     _fallos.pop(clave, None)
+    _migrar_a_bcrypt(cuenta, tipo, password)
     if tipo == "fundacion":
         # Solo después de acreditar la contraseña se revela el estado de la fundación.
         if str(cuenta.get("estado") or "").upper() != "APROBADA":

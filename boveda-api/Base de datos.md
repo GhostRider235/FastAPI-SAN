@@ -2,14 +2,14 @@
 tags: [mongo, datos]
 ---
 # Base de datos MongoDB
-Nombre por defecto: `social_action_network` (`DB_NAME`). Las colecciones las crea el backend Spring Boot; la API solo lee.
+Nombre por defecto: `social_action_network` (`DB_NAME`). La base la comparten el backend Spring Boot y esta API: las dos leen y escriben. Formatos, estados y reglas para no romper datos: [[Compatibilidad Spring y FastAPI]].
 
 | Variable | Colección | Campos usados |
 |---|---|---|
 | `fundaciones` | fundaciones | `nombre`, `fondos`, `estado` (APROBADA/PENDIENTE/RECHAZADA) |
 | `proyectos` | proyectos | `nombre`, `estado` (`EN_CURSO`), `fundacionId`, `fechaInicio`, `fechaFin` |
-| `usuarios` | usuarios | existencia, `email`, `rol` y **`saldo`** (texto, como Spring) |
-| `voluntarios` | voluntarios | `usuarioId`, `proyectoId`, `fundacionId`, `estado`, `rol` (un registro por usuario-proyecto) |
+| `usuarios` | usuarios | `email`, `contrasena` (BCrypt), `rol` (`ADMIN`/`USER`), **`saldo`** (texto, como Spring), `voluntarioIds`, `donacionIds` |
+| `voluntarios` | voluntarios | `usuarioId`, `proyectoId`, `fundacionId`, `estado` (`Pendiente`/`Aprobado`/`Rechazado`/`PAUSADO`/`COMPLETADO`), `nombre`, `email`, `telefono` (un registro por usuario-proyecto) |
 | `donaciones` | donaciones | `usuarioId`, `fundacionId`, `proyectoId`, `monto`, `fecha`, `estado` (la API crea `APROBADA`) |
 | `recargas` | recargas | `usuarioId`, `monto`, `tipoPago`, `descripcion`, `fecha`, `estado`, `comprobantePdf`, `acreditada` (ver [[Recargas y donaciones]]) |
 | `horas` | horas | `usuarioId`, `proyectoId`, `horas`, `fecha` (Date). **No existe en el modelo de Spring**, hay que crearla |

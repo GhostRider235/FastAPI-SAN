@@ -53,7 +53,8 @@ def asociarse(usuario, proyecto_id):
     """El voluntario pide unirse a un proyecto: queda PENDIENTE hasta que la fundación lo acepte."""
     if not usuario.tiene_rol(cfg.ROL_VOLUNTARIO):
         raise HTTPException(status_code=403, detail="Solo un voluntario puede asociarse a un proyecto")
-    if usuario_model.buscar(usuario.id) is None:
+    persona = usuario_model.buscar(usuario.id)
+    if persona is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
     proyecto = proyecto_model.buscar(proyecto_id)
     if proyecto is None:
@@ -75,6 +76,10 @@ def asociarse(usuario, proyecto_id):
         "fechaAsignacion": datetime.now(),
         "estado": "PENDIENTE",
         "comentario": "",
+        # Datos de contacto que muestra Spring Boot en sus listas de voluntarios.
+        "nombre": persona.get("nombre"),
+        "email": persona.get("email"),
+        "telefono": persona.get("telefono"),
     })
     return proyecto_view.asociacion_view(proyecto_id, "PENDIENTE")
 

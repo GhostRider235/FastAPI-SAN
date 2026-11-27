@@ -1,9 +1,10 @@
 """Hash de contraseñas.
 
-- Cuentas de esta API: scrypt (biblioteca estándar). Formato guardado:
-  scrypt$N$r$p$sal_b64$hash_b64. Los parámetros viajan con el hash, así se
-  pueden subir más adelante sin invalidar las contraseñas viejas.
-- Cuentas del backend Spring Boot: BCrypt (`$2a$10$...`), solo para **verificar**.
+- Formato actual (compartido con Spring Boot): BCrypt `$2a$10$...` en el campo
+  `contrasena`. Lo crean y lo verifican las dos APIs, así una cuenta registrada en
+  cualquiera de ellas puede iniciar sesión en la otra.
+- Formato antiguo de esta API: scrypt en `passwordHash`
+  (scrypt$N$r$p$sal_b64$hash_b64). Solo se verifica; al iniciar sesión se migra a BCrypt.
 """
 
 import base64
@@ -53,6 +54,13 @@ def verificar_bcrypt(password, guardado):
         return False
 
 
+def hashear_bcrypt(password):
+    """Hash BCrypt con el mismo formato que BCryptPasswordEncoder de Spring (`$2a$`, costo 10).
+
+    Es el formato con que se guardan las contraseñas nuevas (campo `contrasena`)."""
+    return bcrypt.hashpw(password.encode()[:72], bcrypt.gensalt(rounds=10, prefix=b"2a")).decode()
+
+
 def verificar_cuenta(password, cuenta):
     """Comprueba la contraseña de un documento de Mongo (usuario o fundación).
 
@@ -73,3 +81,4 @@ def verificar_cuenta(password, cuenta):
 # Hash de relleno: se verifica contra él cuando el correo no existe, para que
 # login responda en un tiempo parecido y no delate qué correos están registrados.
 HASH_FALSO = hashear(secrets.token_urlsafe(16))
+HASH_FALSO_BCRYPT = hashear_bcrypt(secrets.token_urlsafe(16))

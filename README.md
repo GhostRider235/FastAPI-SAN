@@ -164,13 +164,13 @@ FastAPI/
    │  │  ├─ seguridad.py          configuración JWT leída del entorno
    │  │  └─ comprobantes.py       carpeta, tamaño máximo, formas de pago y tipos de archivo aceptados
    │  ├─ security.py              crear/validar tokens y dependencias de rol
-   │  ├─ passwords.py             hash de contraseñas (scrypt)
+   │  ├─ passwords.py             contraseñas: BCrypt (formato de Spring); verifica también scrypt antiguo
    │  ├─ routes/                  admin, fundacion, voluntario, prediccion, auth, proyecto, recarga
    │  ├─ controllers/             lógica y cálculos
    │  ├─ models/                  consultas a Mongo (una por colección) + comun.py
    │  └─ views/                   forma final del JSON
    ├─ modelo_j48/                 árbol J48 en Python puro (algoritmo, datos, artefactos)
-   ├─ scripts/                    generar_token.py, crear_usuario.py, crear_cuentas_demo.py
+   ├─ scripts/                    generar_token.py, crear_usuario.py, crear_cuentas_demo.py, poblar_base.py
    ├─ uploads/comprobantes/       comprobantes subidos (se crea sola; en .gitignore)
    └─ tests/                      pytest + mongomock
 ```
@@ -259,6 +259,18 @@ Detalle y reglas en [Recargas, saldo y donaciones](#recargas-saldo-y-donaciones-
 Código: `auth_controller.registrar_fundacion()`, `fundacion_controller.crear_proyecto()`, `proyecto_model.crear()` y `existe_nombre()`. Verificado con peticiones reales contra una base temporal.
 3. `PUT` y `DELETE /api/fundacion/{id}/proyectos/{pid}`: la fundación edita (incluido el estado, `TERMINADO` cierra el proyecto) y elimina sus proyectos. Eliminar borra también las participaciones y deja intactas las donaciones. Un proyecto de otra fundación da `404`. `GET /api/dashboard/fundacion/{id}/proyectos` ahora devuelve `id` y los datos de edición. Verificado con 148 pruebas.
 
+### Paso 14 — Compatibilidad con Spring Boot y datos de prueba
+
+Las dos APIs (esta y el backend Spring Boot) comparten la misma base. Se acordó un **contrato de datos** (detalle en [Compatibilidad con Spring Boot](#compatibilidad-con-spring-boot-misma-base)):
+
+1. **Contraseñas en BCrypt** (`$2a$10$` en `contrasena`), el formato de Spring: una cuenta creada en cualquiera de las dos APIs entra en la otra. Las cuentas antiguas con `passwordHash` (scrypt) se migran solas a BCrypt al iniciar sesión.
+2. **Valores de Spring al guardar**: rol `USER` para voluntarios (en el token sigue siendo `VOLUNTARIO`) y estados de voluntario `Pendiente` / `Aprobado` / `Rechazado` (la API los muestra como `PENDIENTE` / `ACTIVO` / `RECHAZADO`).
+3. **Campos que usa Spring**: al crear proyectos, participaciones y donaciones se guardan también `nombreFundacion`, `duracion`, datos de contacto y las listas de ids (`proyectoIds`, `donacionIds`, `voluntarioIds`, `voluntariosIds`).
+4. En Spring, las entidades declaran los campos que escribe FastAPI (para que `save()` no los borre), `Estados.java` reúne el vocabulario común y la carga masiva `/api/data/**` respeta las relaciones.
+5. `scripts/poblar_base.py` llena una base vacía con datos de prueba coherentes para las dos APIs (ver [Poblar la base](#poblar-la-base-con-datos-de-prueba-scriptspoblar_basepy)).
+
+Verificado con 160 pruebas (8 leen documentos con la forma exacta que guarda Spring) y compilando el proyecto Spring.
+
 ## 5. Arquitectura y cómo viaja una petición
 
 ```
@@ -328,13 +340,30 @@ Revisa que estos nombres coincidan con los de tu base. Si Spring las creó en si
 |---|---|
 | `fundaciones` | `nombre`, `fondos`, `estado` (`APROBADA`/`PENDIENTE`/`RECHAZADA`) |
 | `proyectos` | `nombre`, `estado` (`EN_CURSO`…), `fundacionId`, `fechaInicio`, `fechaFin` |
-| `usuarios` | `nombre`, `email`, `passwordHash`, `rol`, `fundacionId` (los tres últimos los agrega el login propio), `saldo` (texto, como Spring: lo acreditan las recargas aprobadas y lo descuentan las donaciones) |
+| `usuarios` | `nombre`, `email`, `contrasena` (BCrypt), `rol` (`ADMIN` o `USER`), `telefono`, `saldo` (texto, como Spring: lo acreditan las recargas aprobadas y lo descuentan las donaciones), `voluntarioIds`, `donacionIds`, `fundacionId` (solo cuentas FUNDACION de esta API) |
 | `voluntarios` | `usuarioId`, `proyectoId`, `fundacionId`, `estado` (`ACTIVO`/`PAUSADO`/`COMPLETADO`), `rol`. Un registro por cada proyecto en que participa un usuario |
 | `donaciones` | `usuarioId`, `fundacionId`, `proyectoId`, `monto`, `fecha`, `estado`. Las que crea la API van `APROBADA`, con nombres de usuario, fundación y proyecto |
 | `recargas` | `usuarioId`, `monto`, `tipoPago`, `descripcion`, `fecha`, `estado`, `comprobantePdf` (nombre del archivo guardado) y `acreditada` (si ya se sumó al saldo; las antiguas no la tienen y no tocan el saldo) |
 | `horas` | `usuarioId`, `proyectoId`, `horas`, `fecha` (tipo fecha). **No existe en Spring: hay que crearla** |
 
 Si alguna relación está guardada como `@DBRef` en vez de un id en texto, hay que ajustar el filtro en el modelo de esa colección.
+
+### Compatibilidad con Spring Boot (misma base)
+
+El backend Spring Boot lee y escribe las mismas colecciones. Reglas que respetan las dos APIs:
+
+| Tema | Regla |
+|---|---|
+| Campos | `repository.save()` de Spring **reemplaza el documento completo**: las entidades de Spring declaran todos los campos que escribe esta API. Si aquí se guarda un campo nuevo, hay que agregarlo también a la entidad de Spring |
+| Referencias | `usuarioId`, `proyectoId`, `fundacionId` y las listas de ids, como **texto**. `fundacionId` de voluntarios y donaciones es siempre la del proyecto |
+| Dinero | Texto (`"25000"`), igual que el `BigDecimal` de Spring |
+| Contraseñas | BCrypt `$2a$10$` en `contrasena` |
+| Roles guardados | `usuarios.rol`: `ADMIN` o `USER`; `fundaciones.rol`: `FUNDACION` |
+| Estados | Fundación, donación y recarga: `APROBADA` / `PENDIENTE` / `RECHAZADA`. Proyecto: `ACTIVO` / `PAUSADO` / `TERMINADO`. Voluntario: `Pendiente` / `Aprobado` / `Rechazado` / `PAUSADO` / `COMPLETADO` |
+| Recargas | `acreditada: true` = el monto ya se sumó al saldo; impide acreditar dos veces (Spring la marca al aprobar) |
+| Horas | `horas` es un número (cantidad de horas) y `fecha` una fecha |
+
+La tabla completa de campos por colección y las reglas para no romper datos están en la nota **Compatibilidad Spring y FastAPI** de la bóveda (`boveda-api/`).
 
 ## 6. Endpoints y cálculos de los dashboards
 
@@ -438,7 +467,7 @@ Ciclo del dinero: `POST /api/recargas` (pendiente) → el admin aprueba y el sal
 | PUT | `/api/fundacion/{id}/voluntarios/{vid}/aceptar` | ADMIN o la FUNDACION dueña | Estado `ACTIVO` (idempotente) |
 | PUT | `/api/fundacion/{id}/voluntarios/{vid}/rechazar` | ADMIN o la FUNDACION dueña | Estado `RECHAZADO` (idempotente) |
 
-Los estados se aceptan en varios formatos (`Aprobado`, `activo`…) y se normalizan a `PENDIENTE | ACTIVO | PAUSADO | COMPLETADO | RECHAZADO`. `cantidadVoluntarios` de la fundación sube/baja al entrar o salir de `ACTIVO/PAUSADO/COMPLETADO`.
+Los estados se aceptan en varios formatos (`Aprobado`, `activo`…) y se **muestran** como `PENDIENTE | ACTIVO | PAUSADO | COMPLETADO | RECHAZADO`; en la base se **guardan** con el vocabulario de Spring (`Pendiente`, `Aprobado`, `Rechazado`, y `PAUSADO`/`COMPLETADO` tal cual). `cantidadVoluntarios` de la fundación sube/baja al entrar o salir de `ACTIVO/PAUSADO/COMPLETADO`.
 
 ### Normalizar la base (`scripts/normalizar_registros.py`)
 
@@ -447,6 +476,24 @@ Los estados se aceptan en varios formatos (`Aprobado`, `activo`…) y se normali
 ### Cuentas de demostración (una por rol)
 
 `python -m scripts.crear_cuentas_demo` (desde `api-san/`) crea `admin@san.com` (ADMIN), `fundacion@san.com` (FUNDACION, con 3 solicitudes de voluntarios pendientes) y `voluntario@san.com` (VOLUNTARIO, con 2 proyectos y horas). Las contraseñas se generan al azar y se muestran **una sola vez** por consola; no están en el repositorio. `--borrar` elimina todo lo creado (marcado con `seedDemo`). Para entrar como fundación en la app usa el botón "Iniciar como Fundación".
+
+### Poblar la base con datos de prueba (`scripts/poblar_base.py`)
+
+Para una base vacía (alternativa a generar JSON con Mockaroo). Crea de una vez fundaciones, usuarios, proyectos, participaciones, horas, recargas y donaciones **ya relacionados**: los fondos de cada fundación suman sus donaciones aprobadas, el saldo de cada usuario es lo recargado menos lo donado y cada usuario solo dona a proyectos donde participa.
+
+```powershell
+cd api-san
+python -m scripts.poblar_base --simular                      # cuántos documentos crearía, sin escribir
+python -m scripts.poblar_base                                # 12 fundaciones y 120 usuarios (por defecto)
+python -m scripts.poblar_base --fundaciones 20 --usuarios 300 --semilla 7
+python -m scripts.poblar_base --borrar                       # elimina solo lo que creó el script
+```
+
+- **Seguro**: solo inserta; nunca modifica ni borra documentos existentes. Todo lleva `datosPrueba: true` (declarado también en las entidades de Spring) y `--borrar` elimina únicamente eso. No deja cargar dos veces.
+- Correos con el dominio reservado `example.com`. Una contraseña aleatoria para **todas** las cuentas, mostrada una sola vez junto con un correo de administrador, uno de fundación y uno de voluntario.
+- Los sectores de las fundaciones son las categorías del modelo J48 (`Educacion`, `Salud`, `Ambiente`, `Social`, `Cultura`).
+
+> Las carpetas `scripts/` y `tests/` se mantienen en local: sus cambios recientes (entre ellos `poblar_base.py`) no se suben al repositorio.
 
 ### Del `.env` a variables de entorno en el despliegue
 
@@ -622,13 +669,13 @@ Si Spring usa otros nombres de claim, se cambian en `.env` (`JWT_CLAIM_ROL`, `JW
 }
 ```
 
-El `sub` del token es el `_id` del usuario, por eso `/api/dashboard/voluntario/{ese id}` funciona con ese mismo token. Los usuarios se guardan en `usuarios` con `nombre`, `email` (minúsculas), `passwordHash`, `rol`, `fundacionId` y `creadoEn`.
+El `sub` del token es el `_id` del usuario, por eso `/api/dashboard/voluntario/{ese id}` funciona con ese mismo token. Los usuarios se guardan en `usuarios` con el formato de Spring: `nombre`, `email` (minúsculas), `contrasena` (BCrypt), `rol` = `USER`, `saldo` = `"0"`, `fechaRegistro`, `voluntarioIds`, `donacionIds` y `creadoEn`.
 
 ### Medidas de seguridad
 
 - **Firma y algoritmo**: `jwt.decode(..., algorithms=[JWT_ALGORITHM])` con lista fija; un token `alg=none` o con otro algoritmo se rechaza. `exp` y `sub` son obligatorios.
 - **Falla cerrada**: sin `JWT_SECRET` responde `503`; nunca acepta tokens sin verificar.
-- **Contraseñas**: hash **scrypt** de la biblioteca estándar, sal aleatoria por usuario, comparación en tiempo constante. Formato `scrypt$N$r$p$sal$hash`, así los parámetros pueden subir luego sin invalidar hashes viejos. Nunca se guardan ni se devuelven en texto plano.
+- **Contraseñas**: **BCrypt** (`$2a$`, costo 10), el mismo formato de `BCryptPasswordEncoder` de Spring, en el campo `contrasena`; así la cuenta sirve en las dos APIs. Las cuentas antiguas de esta API con `passwordHash` (scrypt, `scrypt$N$r$p$sal$hash`) se siguen aceptando y **se migran a BCrypt al iniciar sesión**. Nunca se guardan ni se devuelven en texto plano.
 - **Sin escalada de privilegios**: el registro público **ignora** cualquier `rol` o `fundacionId` enviado y siempre crea `VOLUNTARIO`. Una fundación solo puede pedir su alta con `POST /api/auth/register-fundacion`: queda `PENDIENTE`, **no recibe token** y no puede iniciar sesión hasta que un administrador la apruebe. Los `ADMIN` se crean solo desde el servidor (y una cuenta `FUNDACION` ya aprobada también se puede crear así):
   ```powershell
   python -m scripts.crear_usuario --email fund@san.com --nombre "Manos Unidas" --rol FUNDACION --fundacion ID_FUNDACION
@@ -644,12 +691,12 @@ El login acepta también las cuentas que creó el backend Spring Boot, que guard
 
 | Dónde se busca el correo | Cómo se comprueba la clave | Rol del token |
 |---|---|---|
-| Colección `usuarios`, campo `email` | `passwordHash` (scrypt) si existe; si no, `contrasena` en formato BCrypt | `USER` → `VOLUNTARIO`, `ADMIN` → `ADMIN`; un rol ausente o desconocido es `VOLUNTARIO` (**nunca** administrador) |
+| Colección `usuarios`, campo `email` | `passwordHash` (scrypt antiguo) si existe —y se migra a BCrypt—; si no, `contrasena` en formato BCrypt | `USER` → `VOLUNTARIO`, `ADMIN` → `ADMIN`; un rol ausente o desconocido es `VOLUNTARIO` (**nunca** administrador) |
 | Si no está en `usuarios`: colección `fundaciones`, campo `correo` | `contrasena` en BCrypt | `FUNDACION`, con `fundacionId` = el `_id` de la fundación. **Solo si su `estado` es `APROBADA`** (si no, `403`, y únicamente después de acertar la contraseña) |
 
 Decisiones de seguridad:
 
-- **No se modifica la base de Spring.** Al iniciar sesión no se agrega ningún `passwordHash` ni se cambia `contrasena`: Spring sigue siendo la fuente de verdad, así un cambio de contraseña allá se respeta aquí. Si un documento tiene ambos campos, manda `passwordHash` (las cuentas de esta API).
+- **No se modifican las cuentas de Spring.** Al iniciar sesión con una cuenta BCrypt no se cambia nada: un cambio de contraseña en Spring se respeta aquí. Solo las cuentas antiguas con `passwordHash` (scrypt) se reescriben una vez a BCrypt en `contrasena`, para que también entren por Spring.
 - **Texto plano rechazado.** Si `contrasena` no empieza por `$2a$`, `$2b$` o `$2y$` (por ejemplo, los datos generados con claves sin cifrar), la cuenta no puede entrar. Es a propósito.
 - **Correo sin distinguir mayúsculas** (`Laura@Demo.San` = `laura@demo.san`) y sin espacios sobrantes.
 - **72 bytes:** BCrypt solo usa los primeros 72 bytes de la clave (igual que Java); se recortan antes de verificar porque la biblioteca de Python rechazaría las más largas.
@@ -677,7 +724,7 @@ cd api-san
 pytest
 ```
 
-**148 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**160 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
@@ -691,6 +738,8 @@ pytest
 | `tests/test_editar_eliminar_proyecto.py` | 14 | Editar y eliminar proyectos: cambia los datos y se ve en el panel y el catálogo, terminar cierra el proyecto, nombre propio o repetido, estados antiguos, eliminar borra participaciones y conserva donaciones, contador de voluntarios, permisos y proyectos de otra fundación (404) |
 | `tests/test_crear_proyecto.py` | 14 | Crear proyectos: queda `ACTIVO`, aparece en el panel y en el catálogo, nombre repetido solo dentro de la misma fundación, permisos (fundación ajena, voluntario, sin token, admin), fechas y campos inválidos |
 | `tests/test_registro_fundacion.py` | 11 | Registro de fundación: queda pendiente y sin token, no entra hasta que el admin la aprueba, correo repetido entre usuarios y fundaciones, validación de cada campo |
+| `tests/test_compatibilidad_spring.py` | 8 | Documentos con la forma exacta de Spring (`_class`, `@DBRef`, `Aprobado`, `USER`, BCrypt, horas numéricas) leídos por los dashboards y el login; lo que escribe esta API queda en formato de Spring; migración de cuentas scrypt |
+| `tests/test_poblar_base.py` | 4 | `scripts/poblar_base.py`: relaciones y dinero coherentes, marca `datosPrueba` y `--borrar` sin tocar datos reales, correos únicos, login de admin, fundación y voluntario |
 | `tests/test_auth.py` | 23 | Hash, registro, rol no elegible, duplicados, validación, login, mensaje genérico, bloqueo por intentos y **cuentas de Spring Boot** (BCrypt) |
 
 `tests/conftest.py` parchea `MongoClient` con `mongomock`, fija un `JWT_SECRET` de pruebas y entrega un cliente con token `ADMIN` (`client`) y otro sin token (`anonimo`).
@@ -739,6 +788,7 @@ Aparece automáticamente en `/docs` y hereda la seguridad del router (`ADMIN`). 
 - **Alinear con Spring Boot**: confirmar secreto, algoritmo y nombres de claims/roles que emite. Si usa RS256, hay que poner la clave pública en `JWT_SECRET` y `JWT_ALGORITHM=RS256`. Las cuentas de Spring con BCrypt ya pueden entrar por este login; los usuarios con contraseña en texto plano (datos generados) no.
 - **Producción**: usar **HTTPS**, restringir **CORS** (hoy no hay configurado) y mover el contador de intentos de login a Redis si hay varios workers.
 - **Sin** recuperación de contraseña, verificación de correo, refresh tokens ni revocación de tokens (se acorta `JWT_EXPIRA_MINUTOS` o se rota `JWT_SECRET`).
-- La colección `horas` hay que crearla; mientras no exista, las horas valen 0.
+- La colección `horas` se llena con `scripts/poblar_base.py` o con la carga masiva de Spring (`/api/data/hours/add`); mientras esté vacía, las horas valen 0.
+- **En Spring**: `/api/data/**` deja cargar datos a cualquier usuario autenticado (debería exigir `ADMIN` en `SecurityConfig`), y `AdminController`/`RecargaController` no comprueban si una recarga ya estaba aprobada antes de sumar el saldo.
 - El modelo J48 se entrenó con datos sintéticos y no se ha comparado contra una ejecución real de Weka.
 - `requirements.txt` es un `pip freeze` amplio con paquetes que el proyecto no usa directamente (opentelemetry, sentry-sdk…).
