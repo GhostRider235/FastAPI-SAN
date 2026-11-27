@@ -10,3 +10,7 @@ __pycache__/
 
 # Comprobantes de recarga subidos por los usuarios
 uploads/
+
+# Herramientas y pruebas: solo en local (no se suben al repositorio)
+scripts/
+tests/

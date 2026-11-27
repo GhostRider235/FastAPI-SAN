@@ -493,7 +493,7 @@ python -m scripts.poblar_base --borrar                       # elimina solo lo q
 - Correos con el dominio reservado `example.com`. Una contraseña aleatoria para **todas** las cuentas, mostrada una sola vez junto con un correo de administrador, uno de fundación y uno de voluntario.
 - Los sectores de las fundaciones son las categorías del modelo J48 (`Educacion`, `Salud`, `Ambiente`, `Social`, `Cultura`).
 
-> Las carpetas `scripts/` y `tests/` se mantienen en local: sus cambios recientes (entre ellos `poblar_base.py`) no se suben al repositorio.
+> Las carpetas `api-san/scripts/` y `api-san/tests/` están en `.gitignore`: existen solo en local y no se suben al repositorio.
 
 ### Del `.env` a variables de entorno en el despliegue
 
