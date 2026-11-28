@@ -65,6 +65,8 @@ El `.env` está en `.gitignore`: las credenciales no se suben al repositorio. De
 | `COMPROBANTES_DIR` | `api-san/uploads/comprobantes` | Carpeta donde se guardan los comprobantes de recarga (no se versiona) |
 | `COMPROBANTE_MAX_BYTES` | `5242880` (5 MB) | Tamaño máximo de un comprobante |
 | `RECARGA_MONTO_MAX` | `10000000` | Monto máximo por recarga y por donación |
+| `CORS_ORIGINS` | *(vacío)* | Sitios web (orígenes exactos, separados por coma) que pueden llamar a la API desde un navegador, p. ej. `https://san-web.onrender.com` |
+| `CORS_PERMITIR_LOCALHOST` | `true` | Permite `http://localhost` y `http://127.0.0.1` en cualquier puerto (la app Flutter con `flutter run -d chrome`). Ponlo en `false` si no lo necesitas |
 
 ### Conectar con MongoDB Atlas
 
@@ -270,6 +272,20 @@ Las dos APIs (esta y el backend Spring Boot) comparten la misma base. Se acordó
 5. `scripts/poblar_base.py` llena una base vacía con datos de prueba coherentes para las dos APIs (ver [Poblar la base](#poblar-la-base-con-datos-de-prueba-scriptspoblar_basepy)).
 
 Verificado con 160 pruebas (8 leen documentos con la forma exacta que guarda Spring) y compilando el proyecto Spring.
+
+### Paso 15 — CORS para la app Flutter en el navegador
+
+**Problema:** al ejecutar la app Flutter desde el PC (se abre en Chrome o Edge), todas las peticiones fallaban con «No se pudo conectar con el servidor», aunque la API respondía bien con `curl` y desde el teléfono.
+
+**Causa:** un navegador, antes de llamar a otra dirección, pregunta si tiene permiso con una petición `OPTIONS` (*preflight*). La API no tenía CORS, respondía `405 Method Not Allowed` y el navegador bloqueaba todo. La app de Android no usa CORS; por eso allí funcionaba.
+
+**Arreglo:** `main.py` registra `CORSMiddleware` con la configuración de `app/config/cors.py`:
+- Permite `http://localhost` y `http://127.0.0.1` en **cualquier puerto** (`flutter run -d chrome` cambia de puerto en cada ejecución). Se apaga con `CORS_PERMITIR_LOCALHOST=false`.
+- Permite además los orígenes de `CORS_ORIGINS` (para cuando la app web se publique).
+- **Sin credenciales** (`allow_credentials=False`): el token viaja en la cabecera `Authorization`, no en cookies, así que ninguna otra página puede aprovechar una sesión.
+- Métodos `GET, POST, PUT, PATCH, DELETE, OPTIONS`; cabeceras `Authorization, Content-Type, Accept`; el navegador recuerda el permiso 10 minutos.
+
+**Verificación:** `tests/test_cors.py` (9 pruebas: localhost permitido en varios puertos, los errores como el `401` llegan al navegador con su cabecera, otros sitios rechazados con `400`, y sin `Origin` nada cambia) → **169 pruebas**. En Render, tras el despliegue, el *preflight* pasó de `405` a `200` y `https://sitio-malicioso.com` recibe `400`.
 
 ## 5. Arquitectura y cómo viaja una petición
 
@@ -724,7 +740,7 @@ cd api-san
 pytest
 ```
 
-**160 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
+**169 pruebas en verde**, sin necesitar una base real (`mongomock` simula Mongo en memoria).
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
