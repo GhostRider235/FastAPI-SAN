@@ -15,3 +15,5 @@ La API valida tokens JWT (HS256) con un secreto (`JWT_SECRET` en `.env`); pueden
 - **Recargas y donaciones:** `GET /api/recargas/mias` filtra por el `sub` del token (nadie lee las recargas de otro); `POST /api/recargas` y `POST /api/proyectos/{id}/donar` exigen rol `VOLUNTARIO` y, para donar, participar en el proyecto y tener saldo. Los comprobantes se validan por contenido y el nombre guardado lo genera el servidor. Ver [[Recargas y donaciones]].
 - **Contraseñas (2026-11-26):** se guardan en **BCrypt** (`$2a$10$` en `contrasena`, formato de Spring) para que una cuenta sirva en las dos APIs; las antiguas con `passwordHash` (scrypt) se migran a BCrypt al iniciar sesión. El rol del voluntario se guarda `USER` y en el token es `VOLUNTARIO`. Ver [[Compatibilidad Spring y FastAPI]].
 
+## CORS
+La API permite llamadas desde navegadores solo para `localhost`/`127.0.0.1` (desarrollo) y los orígenes de `CORS_ORIGINS`, **sin credenciales**: como el token viaja en la cabecera `Authorization` y no en cookies, otra página no puede usar la sesión de nadie. Detalle en [[Configuracion y ejecucion#CORS (app Flutter en el navegador)]].

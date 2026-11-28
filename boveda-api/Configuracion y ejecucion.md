@@ -19,3 +19,18 @@ uvicorn main:app --reload  # http://127.0.0.1:8000/docs
 - Dependencias clave: fastapi, uvicorn, **pymongo**, python-dotenv, pydantic. Dev: pytest, ruff, mongomock.
 - `.venv/` no se sube al repo.
 - Si faltan paquetes en el venv local: [[Error ModuleNotFoundError pymongo]].
+
+## CORS (app Flutter en el navegador)
+
+Un navegador solo deja que una página llame a la API si la API lo autoriza (CORS). Sin eso, la app Flutter ejecutada desde el PC (Chrome o Edge) mostraba «No se pudo conectar con el servidor» aunque la API funcionara. La app de Android no se ve afectada.
+
+| Variable | Defecto | Para qué |
+|---|---|---|
+| `CORS_ORIGINS` | *(vacío)* | Orígenes exactos permitidos, separados por coma (el sitio web publicado) |
+| `CORS_PERMITIR_LOCALHOST` | `true` | `http://localhost` y `http://127.0.0.1` en cualquier puerto (`flutter run -d chrome`) |
+
+- Código: `app/config/cors.py` y `CORSMiddleware` en `main.py`.
+- Sin credenciales: el token va en `Authorization`, no en cookies.
+- Si se publica la app web (p. ej. en Render), agrega su dirección a `CORS_ORIGINS` en el panel de Render y redespliega.
+
+Relacionado: [[Seguridad JWT]], [[Pruebas]].
